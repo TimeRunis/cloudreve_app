@@ -5,8 +5,7 @@ Cloudreve v4 的第三方 Android 客户端，界面与交互对齐 Web 端，�
 [下载最新版本](https://github.com/TimeRunis/cloudreve_app/releases/latest)（Android 6.0+）
 
 ## 演示
-
-https://github.com/user-attachments/assets/159db441-d745-4716-a672-11234456742b
+https://github.com/user-attachments/assets/276030b9-a942-46e3-9c81-ebfb45b70a8a
 
 ## 功能
 
