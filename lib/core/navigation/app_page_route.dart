@@ -132,40 +132,77 @@ Route<T> appMediaPreviewRoute<T>({
     opaque: false,
     transitionDuration: const Duration(milliseconds: 360),
     reverseTransitionDuration: const Duration(milliseconds: 300),
-    pageBuilder: (context, animation, secondaryAnimation) => builder(context),
-    transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      final screen = MediaQuery.sizeOf(context);
-      final t = Curves.easeOutCubic.transform(animation.value);
-      final startScale =
-          (thumbnailRect.width / screen.width).clamp(0.05, 1.0).toDouble();
-      final scale = startScale + (1 - startScale) * t;
-      final center = screen.center(Offset.zero);
-      final offset = Offset(
-        (thumbnailRect.center.dx - center.dx) * (1 - t),
-        (thumbnailRect.center.dy - center.dy) * (1 - t),
-      );
-      final target = targetRect(context);
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          Transform.translate(
-            offset: offset,
-            child: Transform.scale(
-              scale: scale,
-              alignment: Alignment.center,
-              child: FadeTransition(opacity: animation, child: child),
-            ),
-          ),
-          Positioned.fromRect(
-            rect: target,
-            child: IgnorePointer(
-              child: Hero(tag: tag, child: const SizedBox.expand()),
-            ),
-          ),
-        ],
-      );
-    },
+    pageBuilder: (context, animation, secondaryAnimation) => _MediaPreviewPage(
+      animation: animation,
+      thumbnailRect: thumbnailRect,
+      targetRect: targetRect(context),
+      tag: tag,
+      child: builder(context),
+    ),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+        child,
   );
+}
+
+/// Android 下的媒体预览页：只缩放页面内容，Hero 目标固定在页面上。
+///
+/// Hero 目标必须和页面一起放在 [PageRouteBuilder.pageBuilder] 的子树里，
+/// 放在 transitionsBuilder 里时 HeroController 找不到目标，表现就是
+/// 缩略图没有飞到底部缩略图行。
+class _MediaPreviewPage extends StatelessWidget {
+  final Animation<double> animation;
+  final Rect thumbnailRect;
+  final Rect targetRect;
+  final String tag;
+  final Widget child;
+
+  const _MediaPreviewPage({
+    required this.animation,
+    required this.thumbnailRect,
+    required this.targetRect,
+    required this.tag,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        AnimatedBuilder(
+          animation: animation,
+          child: child,
+          builder: (context, page) {
+            final screen = MediaQuery.sizeOf(context);
+            final t = Curves.easeOutCubic.transform(animation.value);
+            final startScale = (thumbnailRect.width / screen.width)
+                .clamp(0.05, 1.0)
+                .toDouble();
+            final scale = startScale + (1 - startScale) * t;
+            final center = screen.center(Offset.zero);
+            final offset = Offset(
+              (thumbnailRect.center.dx - center.dx) * (1 - t),
+              (thumbnailRect.center.dy - center.dy) * (1 - t),
+            );
+            return Transform.translate(
+              offset: offset,
+              child: Transform.scale(
+                scale: scale,
+                alignment: Alignment.center,
+                child: Opacity(opacity: animation.value, child: page),
+              ),
+            );
+          },
+        ),
+        Positioned.fromRect(
+          rect: targetRect,
+          child: IgnorePointer(
+            child: Hero(tag: tag, child: const SizedBox.expand()),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 /// 预览页底部选中缩略图的固定落点（与 [ImageViewer] 的布局一致）。
