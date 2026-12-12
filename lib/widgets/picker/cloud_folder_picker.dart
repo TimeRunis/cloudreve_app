@@ -6,7 +6,7 @@ import '../../core/network/cloudreve_api.dart';
 import '../../core/theme/app_colors.dart';
 import '../../models/file_item.dart';
 import '../../providers/api_provider.dart';
-import '../common/cloud_folder_tree.dart';
+import '../common/cloud_folder_tree_browser.dart';
 
 /// 文件夹选择结果。
 ///
@@ -55,7 +55,7 @@ Future<CloudFolderSelection?> showCloudFolderPicker(
 ///
 /// 结构：顶部标题栏 + 返回按钮，中间为按需加载的目录树，底部固定显示当前
 /// 选中的文件夹和「确定」按钮。根目录「我的文件」默认选中并展开。
-class CloudFolderPickerPage extends ConsumerStatefulWidget {
+class CloudFolderPickerPage extends StatefulWidget {
   /// 页面标题，默认「选择文件夹」。
   final String? title;
 
@@ -81,154 +81,18 @@ class CloudFolderPickerPage extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<CloudFolderPickerPage> createState() =>
-      _CloudFolderPickerPageState();
+  State<CloudFolderPickerPage> createState() => _CloudFolderPickerPageState();
 }
 
-class _CloudFolderPickerPageState extends ConsumerState<CloudFolderPickerPage> {
+class _CloudFolderPickerPageState extends State<CloudFolderPickerPage> {
   /// 内容最大宽度，平板 / 桌面上避免目录树铺得过宽。
   static const double _maxContentWidth = 640;
-
-  late final CloudreveApi _api;
 
   /// 当前选中的文件夹；null 表示根目录「我的文件」。
   FileItem? _selected;
 
   /// 防止确认 / 返回按钮被连点导致重复 pop。
   bool _popping = false;
-
-  /// 已加载的子目录，key 为父目录 path。
-  final Map<String, List<FileItem>> _children = {};
-
-  /// 正在加载的目录 path。
-  final Set<String> _loading = {};
-
-  /// 加载失败的目录 path。
-  final Set<String> _errors = {};
-
-  /// 已展开的目录 path。
-  final Set<String> _expanded = {};
-
-  @override
-  void initState() {
-    super.initState();
-    _api = widget.api ?? ref.read(apiProvider);
-    _expanded.add(widget.rootPath);
-    _loadChildren(widget.rootPath, initial: true);
-  }
-
-  /// 加载 [path] 下的子文件夹；同一目录不会重复请求。
-  Future<void> _loadChildren(String path, {bool initial = false}) async {
-    if (_children.containsKey(path) || _loading.contains(path)) return;
-    if (initial) {
-      _loading.add(path);
-    } else {
-      setState(() {
-        _errors.remove(path);
-        _loading.add(path);
-      });
-    }
-    try {
-      final listing = await _api.listFiles(path, pageSize: 500);
-      if (!mounted) return;
-      setState(() {
-        _children[path] =
-            listing.files.where((f) => f.isFolder).toList(growable: false);
-        _loading.remove(path);
-        _errors.remove(path);
-      });
-    } catch (e) {
-      debugPrint('[CloudFolderPicker] 加载文件夹失败: $path -> $e');
-      if (!mounted) return;
-      setState(() {
-        _loading.remove(path);
-        _errors.add(path);
-      });
-    }
-  }
-
-  void _select(CloudFolderTreeEntry entry) {
-    if (entry.kind != CloudFolderTreeEntryKind.folder) return;
-    setState(() => _selected = entry.folder);
-  }
-
-  void _toggle(CloudFolderTreeEntry entry) {
-    if (entry.kind != CloudFolderTreeEntryKind.folder) return;
-    final path = entry.id;
-    if (_expanded.contains(path)) {
-      setState(() => _expanded.remove(path));
-      return;
-    }
-    setState(() => _expanded.add(path));
-    if (!_children.containsKey(path) &&
-        !_loading.contains(path) &&
-        !_errors.contains(path)) {
-      _loadChildren(path);
-    }
-  }
-
-  void _retry(CloudFolderTreeEntry entry) {
-    if (entry.kind != CloudFolderTreeEntryKind.error) return;
-    setState(() => _errors.remove(entry.id));
-    _loadChildren(entry.id);
-  }
-
-  /// 把当前展开状态展开成扁平的可见节点列表，交给纯展示的 [CloudFolderTree]。
-  List<CloudFolderTreeEntry> _buildEntries(String rootName) {
-    final rootExpanded = _expanded.contains(widget.rootPath);
-    final entries = <CloudFolderTreeEntry>[
-      CloudFolderTreeEntry.folder(
-        id: widget.rootPath,
-        label: rootName,
-        depth: 0,
-        isRoot: true,
-        expanded: rootExpanded,
-        selected: _selected == null,
-      ),
-    ];
-    if (rootExpanded) {
-      _appendChildren(entries, widget.rootPath, 1);
-    }
-    return entries;
-  }
-
-  void _appendChildren(
-    List<CloudFolderTreeEntry> entries,
-    String path,
-    int depth,
-  ) {
-    if (_loading.contains(path)) {
-      entries.add(CloudFolderTreeEntry.loading(id: path, depth: depth));
-      return;
-    }
-    if (_errors.contains(path)) {
-      entries.add(CloudFolderTreeEntry.error(id: path, depth: depth));
-      return;
-    }
-    final children = _children[path];
-    if (children == null) {
-      entries.add(CloudFolderTreeEntry.loading(id: path, depth: depth));
-      return;
-    }
-    if (children.isEmpty) {
-      entries.add(CloudFolderTreeEntry.empty(id: path, depth: depth));
-      return;
-    }
-    for (final folder in children) {
-      final expanded = _expanded.contains(folder.path);
-      entries.add(CloudFolderTreeEntry.folder(
-        id: folder.path,
-        label: folder.name,
-        depth: depth,
-        expanded: expanded,
-        selected: _selected?.path == folder.path,
-        folder: folder,
-      ));
-      if (expanded) {
-        _appendChildren(entries, folder.path, depth + 1);
-      }
-    }
-  }
 
   void _close() {
     if (_popping) return;
@@ -296,11 +160,19 @@ class _CloudFolderPickerPageState extends ConsumerState<CloudFolderPickerPage> {
   }
 
   Widget _buildTree(AppLocalizations l10n) {
-    return CloudFolderTree(
-      entries: _buildEntries(widget.rootName ?? l10n.t('我的文件')),
-      onSelect: _select,
-      onToggle: _toggle,
-      onRetry: _retry,
+    final tree = CloudFolderTreeBrowser(
+      rootPath: widget.rootPath,
+      rootName: widget.rootName ?? l10n.t('我的文件'),
+      showRoot: true,
+      selectedPath: _selected?.path,
+      onSelect: (folder) => setState(() => _selected = folder),
+    );
+    final api = widget.api;
+    if (api == null) return tree;
+    // 自定义 API 时只替换目录树作用域内的数据源，页面其余部分不受影响。
+    return ProviderScope(
+      overrides: [apiProvider.overrideWithValue(api)],
+      child: tree,
     );
   }
 

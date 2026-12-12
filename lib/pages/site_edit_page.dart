@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/i18n/app_localizations.dart';
+import '../core/network/site_url.dart';
 import '../models/site.dart';
 import '../providers/sites_provider.dart';
-import '../core/i18n/app_localizations.dart';
 
 /// 新增 / 编辑站点。
 class SiteEditPage extends ConsumerStatefulWidget {
@@ -38,26 +39,18 @@ class _SiteEditPageState extends ConsumerState<SiteEditPage> {
     super.dispose();
   }
 
-  String _normalizeUrl(String url) {
-    var u = url.trim();
-    while (u.endsWith('/')) {
-      u = u.substring(0, u.length - 1);
-    }
-    return u;
-  }
-
   Future<void> _save() async {
     final name = _nameCtrl.text.trim();
-    final url = _normalizeUrl(_urlCtrl.text);
     if (name.isEmpty) {
       _toast(tr('请输入站点名称'));
       return;
     }
-    if (url.isEmpty ||
-        !(url.startsWith('http://') || url.startsWith('https://'))) {
-      _toast(tr('请输入合法的站点地址（以 http(s):// 开头）'));
+    final validation = validateSiteUrl(_urlCtrl.text);
+    if (!validation.isValid) {
+      _toast(_urlErrorText(validation.error!));
       return;
     }
+    final url = validation.normalized!;
 
     setState(() => _saving = true);
     final site = Site(
@@ -72,6 +65,19 @@ class _SiteEditPageState extends ConsumerState<SiteEditPage> {
     if (mounted) {
       setState(() => _saving = false);
       Navigator.of(context).pop();
+    }
+  }
+
+  String _urlErrorText(SiteUrlError error) {
+    switch (error) {
+      case SiteUrlError.empty:
+        return tr('请输入站点地址');
+      case SiteUrlError.scheme:
+        return tr('站点地址必须以 http:// 或 https:// 开头');
+      case SiteUrlError.host:
+        return tr('站点地址格式不正确，请填写合法的域名或 IP');
+      case SiteUrlError.params:
+        return tr('站点地址不要带查询参数或锚点');
     }
   }
 

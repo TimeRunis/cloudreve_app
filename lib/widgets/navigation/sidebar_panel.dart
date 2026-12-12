@@ -7,7 +7,7 @@ import '../../core/theme/theme_mode_label.dart';
 import '../../models/file_item.dart';
 import '../../providers/directory_provider.dart';
 import '../../providers/settings_provider.dart';
-import '../common/cloud_folder_tree.dart';
+import '../common/cloud_folder_tree_browser.dart';
 import '../common/site_logo.dart';
 import '../file/file_icon.dart';
 import '../file/file_item_icon.dart';
@@ -64,9 +64,6 @@ class _SidebarPanelState extends ConsumerState<SidebarPanel> {
 
   /// 「与我共享」分组是否展开（只列一级分享快捷方式，不展开分享内部目录）。
   bool _sharedExpanded = false;
-
-  /// 已展开的文件夹 path；由公共目录树回调维护。
-  final Set<String> _expandedFolders = {};
 
   @override
   void initState() {
@@ -203,91 +200,17 @@ class _SidebarPanelState extends ConsumerState<SidebarPanel> {
     ];
   }
 
-  /// 「我的文件」下的目录树：复用公共 [CloudFolderTree]，仅提供数据和回调。
+  /// 「我的文件」下的目录树：业务组件负责加载、过滤和展开状态。
   Widget _buildFolderTree() {
-    return CloudFolderTree(
-      entries: _folderEntries(),
-      onSelect: _openFolder,
-      onToggle: _toggleFolder,
-      onRetry: _retryFolder,
+    return CloudFolderTreeBrowser(
+      showRoot: false,
+      onSelect: (folder) {
+        if (folder != null) widget.onNavigate(folder);
+      },
       dense: true,
       scrollable: false,
       padding: EdgeInsets.zero,
     );
-  }
-
-  List<CloudFolderTreeEntry> _folderEntries() {
-    final entries = <CloudFolderTreeEntry>[];
-    _appendFolderEntries(
-      entries,
-      ref.watch(directoryProvider(const DirectoryQuery('/'))),
-      queryPath: '/',
-      depth: 1,
-    );
-    return entries;
-  }
-
-  void _appendFolderEntries(
-    List<CloudFolderTreeEntry> entries,
-    AsyncValue<DirectoryListing> listing, {
-    required String queryPath,
-    required int depth,
-  }) {
-    if (listing.hasValue) {
-      final folders =
-          listing.requireValue.files.where((f) => f.isFolder).toList();
-      if (folders.isEmpty) {
-        entries.add(CloudFolderTreeEntry.empty(id: queryPath, depth: depth));
-        return;
-      }
-      for (final folder in folders) {
-        final expanded = _expandedFolders.contains(folder.path);
-        entries.add(CloudFolderTreeEntry.folder(
-          id: folder.path,
-          label: folder.name,
-          depth: depth,
-          folder: folder,
-          expanded: expanded,
-        ));
-        if (expanded) {
-          _appendFolderEntries(
-            entries,
-            ref.watch(directoryProvider(DirectoryQuery(folder.relativePath))),
-            queryPath: folder.relativePath,
-            depth: depth + 1,
-          );
-        }
-      }
-      return;
-    }
-    if (listing.hasError) {
-      entries.add(CloudFolderTreeEntry.error(id: queryPath, depth: depth));
-    } else {
-      entries.add(CloudFolderTreeEntry.loading(id: queryPath, depth: depth));
-    }
-  }
-
-  void _openFolder(CloudFolderTreeEntry entry) {
-    final folder = entry.folder;
-    if (entry.kind != CloudFolderTreeEntryKind.folder || folder == null) {
-      return;
-    }
-    widget.onNavigate(folder);
-  }
-
-  void _toggleFolder(CloudFolderTreeEntry entry) {
-    if (entry.kind != CloudFolderTreeEntryKind.folder) return;
-    setState(() {
-      if (_expandedFolders.contains(entry.id)) {
-        _expandedFolders.remove(entry.id);
-      } else {
-        _expandedFolders.add(entry.id);
-      }
-    });
-  }
-
-  void _retryFolder(CloudFolderTreeEntry entry) {
-    ref.invalidate(directoryProvider(DirectoryQuery(entry.id)));
   }
 
   /// 「与我共享」下的分享快捷方式（一级）。

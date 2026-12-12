@@ -424,8 +424,23 @@ class AppLocalizations {
     '站点地址': 'Site URL',
     '例如：我的网盘': 'e.g. My Cloud',
     '请输入站点名称': 'Enter a site name',
-    '请输入合法的站点地址（以 http(s):// 开头）':
-        'Enter a valid site URL (starting with http(s)://)',
+    '请输入站点地址': 'Enter a site URL',
+    '站点地址必须以 http:// 或 https:// 开头':
+        'The site URL must start with http:// or https://',
+    '站点地址格式不正确，请填写合法的域名或 IP':
+        'Invalid site URL. Enter a valid domain or IP address',
+    '站点地址不要带查询参数或锚点':
+        'The site URL must not contain query parameters or a fragment',
+    '站点地址无效': 'Invalid site URL',
+    '当前站点地址无效': 'The current site URL is invalid',
+    '请修改站点地址，或清除无效站点后重新添加。':
+        'Fix the site URL, or clear the invalid site and add it again.',
+    '修改站点地址': 'Edit site URL',
+    '清除无效站点': 'Clear invalid sites',
+    '清除': 'Clear',
+    '确定清除所有地址无效的站点吗？其本地登录状态也会一并清除。':
+        'Clear all sites with invalid URLs? Their local sign-in state will also be removed.',
+    '已清除无效站点': 'Invalid sites cleared',
     '保存': 'Save',
     '跳过 HTTPS 证书校验': 'Skip HTTPS certificate verification',
     '站点使用自签名证书或证书链不完整时开启':

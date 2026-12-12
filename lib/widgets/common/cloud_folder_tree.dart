@@ -77,6 +77,7 @@ class CloudFolderTreeEntry {
 ///
 /// 不持有 API、不发起请求、不管理展开状态；数据、展开态、选中态都由调用方
 /// 通过 [entries] 和回调控制。视觉样式与悬浮侧边栏的目录树一致。
+/// 需要自动加载、过滤分享快捷方式等业务能力时，使用 `CloudFolderTreeBrowser`。
 class CloudFolderTree extends StatelessWidget {
   /// 当前可见的树节点，按显示顺序排列。
   final List<CloudFolderTreeEntry> entries;

@@ -15,12 +15,16 @@ class InstantInk extends StatefulWidget {
   final VoidCallback? onDoubleTap;
   final VoidCallback? onLongPress;
 
+  /// 长按时是否触发系统反馈（震动 / 提示音），与 [InkWell] 的默认行为一致。
+  final bool enableFeedback;
+
   const InstantInk({
     super.key,
     required this.child,
     this.onTap,
     this.onDoubleTap,
     this.onLongPress,
+    this.enableFeedback = true,
   });
 
   @override
@@ -44,10 +48,17 @@ class _InstantInkState extends State<InstantInk> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         onDoubleTap: widget.onDoubleTap,
-        onLongPress: widget.onLongPress,
+        onLongPress: widget.onLongPress == null ? null : _handleLongPress,
         child: widget.child,
       ),
     );
+  }
+
+  void _handleLongPress() {
+    if (widget.enableFeedback) {
+      Feedback.forLongPress(context);
+    }
+    widget.onLongPress?.call();
   }
 
   @override

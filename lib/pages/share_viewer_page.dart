@@ -372,7 +372,6 @@ class _ShareViewerPageState extends ConsumerState<ShareViewerPage> {
       context,
       title: tr('创建快捷方式'),
       confirmLabel: tr('确定'),
-      api: api,
     );
     if (!mounted) return;
     if (selection == null) {
