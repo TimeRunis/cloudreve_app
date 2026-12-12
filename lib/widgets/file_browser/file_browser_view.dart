@@ -22,6 +22,12 @@ class FileBrowserView extends StatelessWidget {
   final ValueChanged<FileItem> onOpen;
   final ValueChanged<FileItem> onSelect;
 
+  /// 文件卡片打开时额外回传卡片区域，供 Hero 飞入动画使用。
+  final void Function(FileItem file, Rect rect)? onOpenWithRect;
+
+  /// 当前列表的 Hero 作用域，目录切换动画期间用来区分新旧列表。
+  final String heroScope;
+
   /// 分享页缩略图需要带鉴权的 api；主页不传（走默认 provider）。
   final CloudreveApi? api;
 
@@ -55,6 +61,8 @@ class FileBrowserView extends StatelessWidget {
     required this.selectedPaths,
     required this.onOpen,
     required this.onSelect,
+    this.onOpenWithRect,
+    this.heroScope = '',
     this.api,
     this.showChevron = false,
     this.empty,
@@ -155,21 +163,34 @@ class FileBrowserView extends StatelessWidget {
                 itemCount: fileItems.length,
                 itemBuilder: (context, i) {
                   final file = fileItems[i];
-                  return FileCard(
-                    file: file,
-                    isSelected: selectedPaths.contains(file.path),
-                    selectionMode: selecting,
-                    showThumb: showThumbnails,
-                    onSelect: () => onSelect(file),
-                    onOpen: () => onOpen(file),
-                    api: api,
-                  );
+                  return _buildFileCard(file, selecting: selecting);
                 },
               ),
             ],
           ],
         );
       },
+    );
+  }
+
+  /// 网格文件卡片；缩略图 Hero 由 FileCard 内部处理。
+  Widget _buildFileCard(FileItem file, {required bool selecting}) {
+    return FileCard(
+      file: file,
+      isSelected: selectedPaths.contains(file.path),
+      selectionMode: selecting,
+      showThumb: showThumbnails,
+      onSelect: () => onSelect(file),
+      onOpen: (thumbRect) {
+        final handler = onOpenWithRect;
+        if (handler == null || thumbRect.isEmpty) {
+          onOpen(file);
+          return;
+        }
+        handler(file, thumbRect);
+      },
+      api: api,
+      heroTag: fileHeroTag(file, scope: heroScope),
     );
   }
 }

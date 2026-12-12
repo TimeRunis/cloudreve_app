@@ -39,6 +39,12 @@ class DownloadTaskCard extends StatelessWidget {
     required this.onRemove,
   });
 
+  bool get _previewable =>
+      task.status == DownloadStatus.completed &&
+      (isImageFileName(task.name) || isVideoFileName(task.name));
+
+  String get _previewTag => 'download-preview:${task.id}';
+
   @override
   Widget build(BuildContext context) {
     final color = downloadStatusColor(context, task.status);
@@ -57,7 +63,7 @@ class DownloadTaskCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DownloadTaskThumbnail(task: task),
+              _buildThumbnail(),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -169,6 +175,31 @@ class DownloadTaskCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildThumbnail() {
+    final thumbnail = DownloadTaskThumbnail(task: task);
+    if (!_previewable) return thumbnail;
+    return Hero(
+      tag: _previewTag,
+      flightShuttleBuilder: (
+        flightContext,
+        animation,
+        direction,
+        fromContext,
+        toContext,
+      ) {
+        return FittedBox(
+          fit: BoxFit.cover,
+          child: SizedBox(
+            width: 48,
+            height: 48,
+            child: DownloadTaskThumbnail(task: task),
+          ),
+        );
+      },
+      child: thumbnail,
     );
   }
 
@@ -323,27 +354,48 @@ class DownloadTaskCard extends StatelessWidget {
     }
   }
 
+  Rect _thumbnailRect(BuildContext context) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return Rect.zero;
+    final card = box.localToGlobal(Offset.zero) & box.size;
+    return Rect.fromLTWH(card.left + 12, card.top + 12, 48, 48);
+  }
+
   Future<void> _openFile(BuildContext context) async {
     if (!File(task.savePath).existsSync()) {
       _toast(context, tr('文件不存在，可能已被移动或删除'));
       return;
     }
+    final thumbRect = _thumbnailRect(context);
     if (isImageFileName(task.name)) {
+      final builder = (_) => ImageViewer.local(
+            paths: [task.savePath],
+            stageThumbnailStrip: thumbRect != Rect.zero,
+          );
       Navigator.of(context).push(
-        appPageRoute(
-          builder: (_) => ImageViewer.local(paths: [task.savePath]),
-        ),
+        thumbRect == Rect.zero
+            ? appZoomPageRoute(builder: builder)
+            : appImagePreviewRoute(
+                tag: _previewTag,
+                thumbnailRect: thumbRect,
+                builder: builder,
+              ),
       );
       return;
     }
     if (isVideoFileName(task.name)) {
-      Navigator.of(context).push(
-        appPageRoute(
-          builder: (_) => VideoPlayerViewer.local(
+      final builder = (_) => VideoPlayerViewer.local(
             path: task.savePath,
             title: task.name,
-          ),
-        ),
+          );
+      Navigator.of(context).push(
+        thumbRect == Rect.zero
+            ? appZoomPageRoute(builder: builder)
+            : appVideoPreviewRoute(
+                tag: _previewTag,
+                thumbnailRect: thumbRect,
+                builder: builder,
+              ),
       );
       return;
     }

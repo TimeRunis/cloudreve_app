@@ -18,6 +18,10 @@ class InstantInk extends StatefulWidget {
   /// 长按时是否触发系统反馈（震动 / 提示音），与 [InkWell] 的默认行为一致。
   final bool enableFeedback;
 
+  /// 是否绘制水波纹。无需墨水反馈的场景可关闭，避免 Material 上的
+  /// InkFeature ticker 与 Hero 等立即销毁页面的动画冲突。
+  final bool enableSplash;
+
   const InstantInk({
     super.key,
     required this.child,
@@ -25,6 +29,7 @@ class InstantInk extends StatefulWidget {
     this.onDoubleTap,
     this.onLongPress,
     this.enableFeedback = true,
+    this.enableSplash = true,
   });
 
   @override
@@ -69,6 +74,7 @@ class _InstantInkState extends State<InstantInk> {
 
   void _handlePointerDown(PointerDownEvent event) {
     _cancelSplash();
+    if (!widget.enableSplash) return;
     _downPosition = event.position;
     final material = Material.maybeOf(context);
     final box = context.findRenderObject();

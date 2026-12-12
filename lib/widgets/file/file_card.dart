@@ -7,6 +7,13 @@ import '../common/instant_ink.dart';
 import 'file_icon.dart';
 import 'file_thumbnail.dart';
 
+/// 文件卡片的 Hero tag，预览页使用同一个 tag 完成卡片飞入动画。
+///
+/// [scope] 用于区分目录切换动画期间同时存在的旧 / 新列表，避免同 path
+/// 的卡片在两份列表里出现重复 Hero tag。
+String fileHeroTag(FileItem file, {String scope = ''}) =>
+    'file-preview:$scope:${file.path}';
+
 /// 文件卡片（网格视图，纵向：名字行 + 缩略图）。
 /// 纯组件：通过 [onSelect] / [onOpen] 把交互传出去。
 class FileCard extends StatelessWidget {
@@ -17,8 +24,13 @@ class FileCard extends StatelessWidget {
   final bool selectionMode;
   final bool showThumb;
   final VoidCallback onSelect;
-  final VoidCallback onOpen;
+
+  /// 打开时回传缩略图区域，供 Hero 从缩略图位置飞行。
+  final ValueChanged<Rect> onOpen;
   final CloudreveApi? api;
+
+  /// 缩略图的 Hero tag；为空时不参与 Hero。
+  final String? heroTag;
 
   const FileCard({
     super.key,
@@ -29,7 +41,41 @@ class FileCard extends StatelessWidget {
     this.selectionMode = false,
     this.showThumb = true,
     this.api,
+    this.heroTag,
   });
+
+  void _openFromCard(BuildContext context) {
+    final render = context.findRenderObject();
+    if (render is! RenderBox || !render.hasSize) {
+      onOpen(Rect.zero);
+      return;
+    }
+    final card = render.localToGlobal(Offset.zero) & render.size;
+    // 卡片头部固定为 8 + 20 + 8，缩略图区域从头部下方开始。
+    const headerHeight = 36.0;
+    onOpen(
+      Rect.fromLTRB(
+        card.left,
+        card.top + headerHeight,
+        card.right,
+        card.bottom,
+      ),
+    );
+  }
+
+  Widget _thumbnailContent(BuildContext context) {
+    return showThumb
+        ? FileThumbnail(file: file, size: 64, fill: true, api: api)
+        : Icon(fileIcon(file), size: 40, color: fileIconColor(context, file));
+  }
+
+  Widget _thumbnailArea(BuildContext context) {
+    return Container(
+      color: context.appColors.surfaceMuted,
+      alignment: Alignment.center,
+      child: _thumbnailContent(context),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -88,19 +134,20 @@ class FileCard extends StatelessWidget {
                   ),
                 ),
                 Expanded(
-                  child: Container(
-                    color: context.appColors.surfaceMuted,
-                    alignment: Alignment.center,
-                    child: showThumb
-                        ? FileThumbnail(
-                            file: file,
-                            size: 64,
-                            fill: true,
-                            api: api,
-                          )
-                        : Icon(fileIcon(file),
-                            size: 40, color: fileIconColor(context, file)),
-                  ),
+                  child: heroTag == null
+                      ? _thumbnailArea(context)
+                      : Hero(
+                          tag: heroTag!,
+                          flightShuttleBuilder: (
+                            flightContext,
+                            animation,
+                            direction,
+                            fromContext,
+                            toContext,
+                          ) =>
+                              _thumbnailArea(flightContext),
+                          child: _thumbnailArea(context),
+                        ),
                 ),
               ],
             ),
@@ -113,7 +160,11 @@ class FileCard extends StatelessWidget {
                 child: InstantInk(
                   onTap: onSelect,
                   onLongPress: onSelect,
-                  onDoubleTap: selectionMode ? null : onOpen,
+                  onDoubleTap:
+                      selectionMode ? null : () => _openFromCard(context),
+                  // 文件卡片打开会触发 Hero，源卡片可能很快被替换；
+                  // 不挂 InkFeature，避免 Material 带着活动 ticker 被销毁。
+                  enableSplash: false,
                   child: const SizedBox.expand(),
                 ),
               ),

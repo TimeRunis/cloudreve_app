@@ -33,11 +33,18 @@ class ImageViewer extends ConsumerStatefulWidget {
   final int initialIndex;
   final CloudreveApi? api;
 
+  /// 是否等页面入场动画完成后再显示底部缩略图条。
+  ///
+  /// 图片卡片飞入预览时使用：让点击的缩略图先落到目标位置，
+  /// 其余缩略图随后展开。
+  final bool stageThumbnailStrip;
+
   const ImageViewer({
     super.key,
     required this.images,
     required this.initialIndex,
     this.api,
+    this.stageThumbnailStrip = false,
   }) : localPaths = const [];
 
   /// 本地图片预览：支持多张本地图片左右滑动和缩略图切换。
@@ -45,6 +52,7 @@ class ImageViewer extends ConsumerStatefulWidget {
     super.key,
     required List<String> paths,
     this.initialIndex = 0,
+    this.stageThumbnailStrip = false,
   })  : assert(paths.length > 0),
         images = const [],
         localPaths = paths,
@@ -94,6 +102,14 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
   /// 是否锁定左右翻页：放大中，或正在双指操作。
   bool get _pageLocked => _zoomed || _activePointers > 1;
 
+  /// 底部缩略图条是否已显示；stage 模式下等路由动画完成。
+  late bool _stripVisible = !widget.stageThumbnailStrip;
+
+  /// 除当前选中项外的缩略图是否已展开。
+  late bool _othersVisible = !widget.stageThumbnailStrip;
+
+  Animation<double>? _routeAnimation;
+
   @override
   void initState() {
     super.initState();
@@ -107,7 +123,42 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget.stageThumbnailStrip) return;
+    final animation = ModalRoute.of(context)?.animation;
+    if (identical(animation, _routeAnimation)) return;
+    _routeAnimation?.removeStatusListener(_handleRouteStatus);
+    _routeAnimation = animation;
+    _routeAnimation?.addStatusListener(_handleRouteStatus);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _handleRouteStatus(animation?.status);
+    });
+  }
+
+  void _handleRouteStatus(AnimationStatus? status) {
+    if (!widget.stageThumbnailStrip || !mounted) return;
+    if (status == AnimationStatus.completed) {
+      if (!_stripVisible) setState(() => _stripVisible = true);
+      Future.delayed(const Duration(milliseconds: 120), () {
+        if (mounted && !_othersVisible) {
+          setState(() => _othersVisible = true);
+        }
+      });
+    } else if (status == AnimationStatus.reverse ||
+        status == AnimationStatus.dismissed) {
+      if (_stripVisible || _othersVisible) {
+        setState(() {
+          _stripVisible = false;
+          _othersVisible = false;
+        });
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    _routeAnimation?.removeStatusListener(_handleRouteStatus);
     _controller.dispose();
     _thumbController.dispose();
     super.dispose();
@@ -266,76 +317,89 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
           _thumbPadding,
           (constraints.maxWidth - _thumbSize) / 2,
         );
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Colors.transparent,
-                Colors.black.withOpacity(0.72),
-              ],
+        return AnimatedOpacity(
+          opacity: _stripVisible ? 1 : 0,
+          duration:
+              _stripVisible ? const Duration(milliseconds: 160) : Duration.zero,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.transparent,
+                  Colors.black.withOpacity(0.72),
+                ],
+              ),
             ),
-          ),
-          child: SafeArea(
-            top: false,
-            child: SizedBox(
-              height: _thumbStripHeight,
-              child: ListView.builder(
-                controller: _thumbController,
-                scrollDirection: Axis.horizontal,
-                padding: EdgeInsets.symmetric(
-                  horizontal: sidePadding,
-                  vertical: 10,
-                ),
-                itemExtent: _thumbExtent,
-                itemCount: widget.count,
-                itemBuilder: (context, i) {
-                  final selected = i == _index;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: _thumbGap),
-                    child: GestureDetector(
-                      key: ValueKey('viewer-thumb-$i'),
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _selectIndex(i),
-                      child: SizedBox(
-                        width: _thumbSize,
-                        height: _thumbSize,
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 160),
-                          curve: Curves.easeOut,
-                          padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: selected ? Colors.white : Colors.white24,
-                              width: 2,
+            child: SafeArea(
+              top: false,
+              child: SizedBox(
+                height: _thumbStripHeight,
+                child: ListView.builder(
+                  controller: _thumbController,
+                  scrollDirection: Axis.horizontal,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: sidePadding,
+                    vertical: 10,
+                  ),
+                  itemExtent: _thumbExtent,
+                  itemCount: widget.count,
+                  itemBuilder: (context, i) {
+                    final selected = i == _index;
+                    return AnimatedOpacity(
+                      opacity: selected || _othersVisible ? 1 : 0,
+                      duration: selected || !_othersVisible
+                          ? Duration.zero
+                          : const Duration(milliseconds: 180),
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: _thumbGap),
+                        child: GestureDetector(
+                          key: ValueKey('viewer-thumb-$i'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _selectIndex(i),
+                          child: SizedBox(
+                            width: _thumbSize,
+                            height: _thumbSize,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              curve: Curves.easeOut,
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color:
+                                      selected ? Colors.white : Colors.white24,
+                                  width: 2,
+                                ),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: widget.isLocal
+                                    ? Image.file(
+                                        File(widget.localPaths[i]),
+                                        fit: BoxFit.cover,
+                                        cacheWidth: 128,
+                                        errorBuilder: (_, __, ___) =>
+                                            const Icon(
+                                          Icons.broken_image_outlined,
+                                          size: 20,
+                                          color: Colors.white38,
+                                        ),
+                                      )
+                                    : FileThumbnail(
+                                        file: widget.images[i],
+                                        size: _thumbSize - 4,
+                                        api: widget.api,
+                                      ),
+                              ),
                             ),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: widget.isLocal
-                                ? Image.file(
-                                    File(widget.localPaths[i]),
-                                    fit: BoxFit.cover,
-                                    cacheWidth: 128,
-                                    errorBuilder: (_, __, ___) => const Icon(
-                                      Icons.broken_image_outlined,
-                                      size: 20,
-                                      color: Colors.white38,
-                                    ),
-                                  )
-                                : FileThumbnail(
-                                    file: widget.images[i],
-                                    size: _thumbSize - 4,
-                                    api: widget.api,
-                                  ),
                           ),
                         ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -345,9 +409,20 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
   }
 
   Widget _transparentBtn(IconData icon, VoidCallback onTap) {
-    return IconButton(
-      icon: Icon(icon, color: Colors.white),
-      onPressed: onTap,
+    // 关闭预览时 Hero 会立即移除整个预览页；如果 Material 上还有
+    // InkWell 的水波纹 ticker，会触发 "disposed with an active Ticker"。
+    // 顶部按钮改用无墨水的手势区域，避免在退出瞬间留下活动 ticker。
+    return Semantics(
+      button: true,
+      child: SizedBox(
+        width: 48,
+        height: 48,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Icon(icon, color: Colors.white),
+        ),
+      ),
     );
   }
 

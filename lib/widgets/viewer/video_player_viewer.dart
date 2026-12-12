@@ -659,10 +659,19 @@ class _VideoPlayerViewerState extends ConsumerState<VideoPlayerViewer> {
           height: 52,
           child: Row(
             children: [
-              IconButton(
-                tooltip: tr('返回'),
-                icon: const Icon(Icons.arrow_back, color: Colors.white),
-                onPressed: () => Navigator.of(context).pop(),
+              // 和图片预览一样，退出时 Hero 会立即移除整页；
+              // 避免 IconButton 的水波纹 ticker 在 Material 销毁时仍活动。
+              Tooltip(
+                message: tr('返回'),
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => Navigator.of(context).pop(),
+                    child: const Icon(Icons.arrow_back, color: Colors.white),
+                  ),
+                ),
               ),
               Expanded(
                 child: Text(

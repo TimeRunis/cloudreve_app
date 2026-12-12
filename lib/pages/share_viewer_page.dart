@@ -23,6 +23,7 @@ import '../widgets/common/error_view.dart';
 import '../widgets/common/ios_back_gesture.dart';
 import '../widgets/common/selection_actions.dart';
 import '../widgets/common/toolbar_action_group.dart';
+import '../widgets/file/file_card.dart';
 import '../widgets/file/file_icon.dart';
 import '../widgets/file/view_panel.dart';
 import '../widgets/file_browser/file_browser_view.dart';
@@ -539,7 +540,7 @@ class _ShareViewerPageState extends ConsumerState<ShareViewerPage> {
     );
   }
 
-  void _open(FileItem file) {
+  void _open(FileItem file, {Rect? cardRect}) {
     if (file.isFolder) {
       _enter(file);
       return;
@@ -547,20 +548,31 @@ class _ShareViewerPageState extends ConsumerState<ShareViewerPage> {
     if (isImage(file)) {
       final images = _files.where(isImage).toList();
       final index = images.indexWhere((f) => f.path == file.path);
-      Navigator.of(context).push(
-        appPageRoute(
-          builder: (_) => ImageViewer(
+      final builder = (_) => ImageViewer(
             images: images.isEmpty ? [file] : images,
             initialIndex: index < 0 ? 0 : index,
             api: _api,
-          ),
-        ),
+            stageThumbnailStrip: cardRect != null,
+          );
+      Navigator.of(context).push(
+        cardRect == null
+            ? appZoomPageRoute(builder: builder)
+            : appImagePreviewRoute(
+                tag: fileHeroTag(file, scope: _bodyTransitionKey),
+                thumbnailRect: cardRect,
+                builder: builder,
+              ),
       );
     } else if (isVideo(file)) {
+      final builder = (_) => VideoPlayerViewer(file: file, api: _api);
       Navigator.of(context).push(
-        appPageRoute(
-          builder: (_) => VideoPlayerViewer(file: file, api: _api),
-        ),
+        cardRect == null
+            ? appZoomPageRoute(builder: builder)
+            : appVideoPreviewRoute(
+                tag: fileHeroTag(file, scope: _bodyTransitionKey),
+                thumbnailRect: cardRect,
+                builder: builder,
+              ),
       );
     } else {
       showModalBottomSheet(
@@ -569,6 +581,8 @@ class _ShareViewerPageState extends ConsumerState<ShareViewerPage> {
       );
     }
   }
+
+  String get _bodyTransitionKey => _browse.pathSegments.join('/');
 
   @override
   Widget build(BuildContext context) {
@@ -642,7 +656,30 @@ class _ShareViewerPageState extends ConsumerState<ShareViewerPage> {
                   )
                 : null,
           ),
-          body: _buildBody(context),
+          body: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 260),
+            reverseDuration: const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            layoutBuilder: (currentChild, previousChildren) => Stack(
+              fit: StackFit.expand,
+              children: [
+                ...previousChildren,
+                if (currentChild != null) currentChild,
+              ],
+            ),
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.92, end: 1).animate(animation),
+                child: child,
+              ),
+            ),
+            child: KeyedSubtree(
+              key: ValueKey(_bodyTransitionKey),
+              child: _buildBody(context),
+            ),
+          ),
         ),
       ),
     );
@@ -750,6 +787,8 @@ class _ShareViewerPageState extends ConsumerState<ShareViewerPage> {
       showThumbnails: browse.thumbnails,
       selectedPaths: browse.selectedPaths,
       onOpen: _open,
+      onOpenWithRect: (file, rect) => _open(file, cardRect: rect),
+      heroScope: _bodyTransitionKey,
       onSelect: _toggleSelect,
       api: _api,
       showChevron: true,

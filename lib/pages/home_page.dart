@@ -24,6 +24,7 @@ import '../widgets/common/ios_back_gesture.dart';
 import '../widgets/common/name_input_dialog.dart';
 import '../widgets/common/selection_actions.dart';
 import '../widgets/common/user_avatar.dart';
+import '../widgets/file/file_card.dart';
 import '../widgets/file/file_icon.dart';
 import '../widgets/file_browser/file_browser_view.dart';
 import '../widgets/home/delete_confirm_dialog.dart';
@@ -86,6 +87,12 @@ class _HomePageState extends ConsumerState<HomePage> {
       _sharedWithMe ||
       _category != null ||
       !_browse.isRoot;
+
+  /// 目录切换动画的标识：选择状态、视图模式等变化不触发缩放。
+  String get _bodyTransitionKey {
+    final mode = _sharedWithMe ? 'shared' : (_category?.name ?? 'files');
+    return '$mode|$_path|${_searchKeyword.trim()}';
+  }
 
   /// 浏览状态（路径 / 视图 / 选择），由 [homeFileBrowserProvider] 持有。
   FileBrowserState get _browse => ref.read(homeFileBrowserProvider);
@@ -295,7 +302,7 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   void _clearSelection() => _browseCtrl.clearSelection();
 
-  void _open(FileItem file) {
+  void _open(FileItem file, {Rect? cardRect}) {
     if (file.isShareShortcut) {
       _openShareShortcut(file);
       return;
@@ -303,9 +310,9 @@ class _HomePageState extends ConsumerState<HomePage> {
     if (file.isFolder) {
       _enter(file);
     } else if (isImage(file)) {
-      _openImageViewer(file);
+      _openImageViewer(file, cardRect: cardRect);
     } else if (isVideo(file)) {
-      _openVideoPlayer(file);
+      _openVideoPlayer(file, cardRect: cardRect);
     } else {
       showModalBottomSheet(
         context: context,
@@ -331,25 +338,36 @@ class _HomePageState extends ConsumerState<HomePage> {
     _openParsedShare(site, parsed);
   }
 
-  void _openVideoPlayer(FileItem file) {
+  void _openVideoPlayer(FileItem file, {Rect? cardRect}) {
+    final builder = (_) => VideoPlayerViewer(file: file);
     Navigator.of(context).push(
-      appPageRoute(
-        builder: (_) => VideoPlayerViewer(file: file),
-      ),
+      cardRect == null
+          ? appZoomPageRoute(builder: builder)
+          : appVideoPreviewRoute(
+              tag: fileHeroTag(file, scope: _bodyTransitionKey),
+              thumbnailRect: cardRect,
+              builder: builder,
+            ),
     );
   }
 
-  void _openImageViewer(FileItem file) {
+  void _openImageViewer(FileItem file, {Rect? cardRect}) {
     final found = _currentFiles().where(isImage).toList();
     final images = found.isEmpty ? [file] : found;
     final index = images.indexWhere((f) => f.path == file.path);
-    Navigator.of(context).push(
-      appPageRoute(
-        builder: (_) => ImageViewer(
+    final builder = (_) => ImageViewer(
           images: images,
           initialIndex: index < 0 ? 0 : index,
-        ),
-      ),
+          stageThumbnailStrip: cardRect != null,
+        );
+    Navigator.of(context).push(
+      cardRect == null
+          ? appZoomPageRoute(builder: builder)
+          : appImagePreviewRoute(
+              tag: fileHeroTag(file, scope: _bodyTransitionKey),
+              thumbnailRect: cardRect,
+              builder: builder,
+            ),
     );
   }
 
@@ -927,7 +945,30 @@ class _HomePageState extends ConsumerState<HomePage> {
               onOpenBreadcrumb: _openBreadcrumbPopup,
             ),
           ),
-          body: _buildBody(),
+          body: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 260),
+            reverseDuration: const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            layoutBuilder: (currentChild, previousChildren) => Stack(
+              fit: StackFit.expand,
+              children: [
+                ...previousChildren,
+                if (currentChild != null) currentChild,
+              ],
+            ),
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.92, end: 1).animate(animation),
+                child: child,
+              ),
+            ),
+            child: KeyedSubtree(
+              key: ValueKey(_bodyTransitionKey),
+              child: _buildBody(),
+            ),
+          ),
         ),
       ),
     );
@@ -1059,6 +1100,8 @@ class _HomePageState extends ConsumerState<HomePage> {
       showThumbnails: browse.thumbnails,
       selectedPaths: browse.selectedPaths,
       onOpen: _open,
+      onOpenWithRect: (file, rect) => _open(file, cardRect: rect),
+      heroScope: _bodyTransitionKey,
       onSelect: _toggleSelect,
     );
   }
