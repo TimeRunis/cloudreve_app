@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/app_events.dart';
 import '../core/i18n/app_localizations.dart';
+import '../core/navigation/app_page_route.dart';
 import '../core/network/cloudreve_api.dart';
 import '../core/network/site_url.dart';
 import '../models/site.dart';
@@ -148,7 +149,7 @@ class _RootPageState extends ConsumerState<RootPage>
       );
       if (confirmed != true || !mounted) return;
       Navigator.of(context).push(
-        MaterialPageRoute(
+        appPageRoute(
           builder: (_) => ShareViewerPage(
             site: site,
             shareId: parsed.shareId,
@@ -168,7 +169,7 @@ class _RootPageState extends ConsumerState<RootPage>
 
   void _openDownloads() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const DownloadsPage()),
+      appPageRoute(builder: (_) => const DownloadsPage()),
     );
   }
 
@@ -187,7 +188,7 @@ class _RootPageState extends ConsumerState<RootPage>
           title: l10n.t('还没有配置任何站点'),
           actionLabel: l10n.t('添加站点'),
           onAction: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const SiteEditPage()),
+            appPageRoute(builder: (_) => const SiteEditPage()),
           ),
         ),
       );
@@ -281,7 +282,7 @@ class _InvalidSitePage extends ConsumerWidget {
               const SizedBox(height: 24),
               FilledButton.icon(
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
+                  appPageRoute(
                     builder: (_) => SiteEditPage(site: site),
                   ),
                 ),

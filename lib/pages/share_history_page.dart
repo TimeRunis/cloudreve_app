@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/format/date_time.dart';
 import '../core/i18n/app_localizations.dart';
+import '../core/navigation/app_page_route.dart';
 import '../core/theme/app_colors.dart';
 import '../models/share_history.dart';
 import '../providers/share_history_provider.dart';
@@ -63,7 +64,7 @@ class _ShareHistoryPageState extends ConsumerState<ShareHistoryPage> {
       return;
     }
     Navigator.of(context).push(
-      MaterialPageRoute(
+      appPageRoute(
         builder: (_) => ShareViewerPage(
           site: entry.site,
           shareId: entry.shareId,

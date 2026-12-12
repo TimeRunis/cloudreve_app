@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/format/date_time.dart';
+import '../core/navigation/app_page_route.dart';
 import '../core/theme/app_colors.dart';
 import '../models/share.dart';
 import '../providers/api_provider.dart';
@@ -101,7 +102,7 @@ class _MySharesPageState extends ConsumerState<MySharesPage> {
       return;
     }
     Navigator.of(context).push(
-      MaterialPageRoute(
+      appPageRoute(
         builder: (_) => ShareViewerPage(
           site: site,
           shareId: share.id,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/navigation/app_page_route.dart';
 import '../core/theme/app_colors.dart';
 import '../models/download_task.dart';
 import '../providers/download_provider.dart';
@@ -169,7 +170,7 @@ class _DownloadsPageState extends ConsumerState<DownloadsPage> {
         break;
       case DownloadsMenuAction.downloadSettings:
         Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const SettingsPage()),
+          appPageRoute(builder: (_) => const SettingsPage()),
         );
         break;
     }

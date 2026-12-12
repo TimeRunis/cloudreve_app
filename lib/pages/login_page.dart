@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/i18n/app_localizations.dart';
 import '../core/network/api_exception.dart';
 import '../core/network/cloudreve_api.dart';
+import '../core/navigation/app_page_route.dart';
 import '../providers/api_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/settings_provider.dart';
@@ -221,7 +222,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 const SizedBox(height: 12),
                 TextButton(
                   onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const SiteListPage()),
+                    appPageRoute(builder: (_) => const SiteListPage()),
                   ),
                   child: Text(l10n.t('切换 / 管理站点')),
                 ),

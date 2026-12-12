@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/i18n/app_localizations.dart';
+import '../../core/navigation/app_page_route.dart';
 import '../../core/network/cloudreve_api.dart';
 import '../../core/theme/app_colors.dart';
 import '../../models/file_item.dart';
@@ -39,7 +40,7 @@ Future<CloudFolderSelection?> showCloudFolderPicker(
   String? rootName,
 }) {
   return Navigator.of(context).push<CloudFolderSelection>(
-    MaterialPageRoute(
+    appPageRoute(
       builder: (_) => CloudFolderPickerPage(
         title: title,
         confirmLabel: confirmLabel,

@@ -5,6 +5,7 @@ import 'package:open_filex/open_filex.dart';
 
 import '../core/i18n/app_localizations.dart';
 import '../core/log/app_log.dart';
+import '../core/navigation/app_page_route.dart';
 import '../core/theme/app_colors.dart';
 import '../widgets/common/section_title.dart';
 import '../widgets/common/settings_card.dart';
@@ -61,7 +62,7 @@ class SettingsHubPage extends ConsumerWidget {
                 subtitle: l10n.t('添加、切换、编辑或删除站点'),
                 trailing: const SettingsChevron(),
                 onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const SiteListPage()),
+                  appPageRoute(builder: (_) => const SiteListPage()),
                 ),
               ),
             ],
@@ -76,7 +77,7 @@ class SettingsHubPage extends ConsumerWidget {
                 subtitle: l10n.t('多线程下载、下载线程数'),
                 trailing: const SettingsChevron(),
                 onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const SettingsPage()),
+                  appPageRoute(builder: (_) => const SettingsPage()),
                 ),
               ),
             ],
@@ -112,7 +113,7 @@ class SettingsHubPage extends ConsumerWidget {
                 subtitle: l10n.t('版本、开源仓库与致谢'),
                 trailing: const SettingsChevron(),
                 onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const AboutPage()),
+                  appPageRoute(builder: (_) => const AboutPage()),
                 ),
               ),
             ],
@@ -125,7 +126,7 @@ class SettingsHubPage extends ConsumerWidget {
   /// 跳转下载页（「立即更新」把安装包加入队列后直达进度）。
   void _openDownloads(BuildContext context) {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const DownloadsPage()),
+      appPageRoute(builder: (_) => const DownloadsPage()),
     );
   }
 

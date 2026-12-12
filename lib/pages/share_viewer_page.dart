@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/navigation/app_page_route.dart';
 import '../core/network/api_exception.dart';
 import '../core/network/cloudreve_api.dart';
 import '../core/theme/app_colors.dart';
@@ -522,7 +523,7 @@ class _ShareViewerPageState extends ConsumerState<ShareViewerPage> {
   /// 打开下载任务页。
   void _openDownloads() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const DownloadsPage()),
+      appPageRoute(builder: (_) => const DownloadsPage()),
     );
   }
 
@@ -546,7 +547,7 @@ class _ShareViewerPageState extends ConsumerState<ShareViewerPage> {
       final images = _files.where(isImage).toList();
       final index = images.indexWhere((f) => f.path == file.path);
       Navigator.of(context).push(
-        MaterialPageRoute(
+        appPageRoute(
           builder: (_) => ImageViewer(
             images: images.isEmpty ? [file] : images,
             initialIndex: index < 0 ? 0 : index,
@@ -556,7 +557,7 @@ class _ShareViewerPageState extends ConsumerState<ShareViewerPage> {
       );
     } else if (isVideo(file)) {
       Navigator.of(context).push(
-        MaterialPageRoute(
+        appPageRoute(
           builder: (_) => VideoPlayerViewer(file: file, api: _api),
         ),
       );

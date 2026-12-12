@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/i18n/app_localizations.dart';
+import '../core/navigation/app_page_route.dart';
 import '../core/network/api_exception.dart';
 import '../core/network/cloudreve_api.dart';
 import '../core/theme/app_colors.dart';
@@ -323,7 +324,7 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   void _openVideoPlayer(FileItem file) {
     Navigator.of(context).push(
-      MaterialPageRoute(
+      appPageRoute(
         builder: (_) => VideoPlayerViewer(file: file),
       ),
     );
@@ -334,7 +335,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     final images = found.isEmpty ? [file] : found;
     final index = images.indexWhere((f) => f.path == file.path);
     Navigator.of(context).push(
-      MaterialPageRoute(
+      appPageRoute(
         builder: (_) => ImageViewer(
           images: images,
           initialIndex: index < 0 ? 0 : index,
@@ -377,31 +378,31 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   void _openSettings() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const SettingsHubPage()),
+      appPageRoute(builder: (_) => const SettingsHubPage()),
     );
   }
 
   void _openDownloads() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const DownloadsPage()),
+      appPageRoute(builder: (_) => const DownloadsPage()),
     );
   }
 
   void _openTrash() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const TrashPage()),
+      appPageRoute(builder: (_) => const TrashPage()),
     );
   }
 
   void _openMyShares() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const MySharesPage()),
+      appPageRoute(builder: (_) => const MySharesPage()),
     );
   }
 
   void _openUploadQueue() {
     Navigator.of(context).push(
-      MaterialPageRoute(
+      appPageRoute(
         builder: (_) => UploadQueuePage(targetDirUri: pathToUri(_path)),
       ),
     );
@@ -517,7 +518,7 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   void _openShareHistory() {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const ShareHistoryPage()),
+      appPageRoute(builder: (_) => const ShareHistoryPage()),
     );
   }
 
@@ -546,7 +547,7 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   void _openParsedShare(Site site, ParsedShareLink parsed) {
     Navigator.of(context).push(
-      MaterialPageRoute(
+      appPageRoute(
         builder: (_) => ShareViewerPage(
           site: site,
           shareId: parsed.shareId,

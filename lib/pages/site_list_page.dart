@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/i18n/app_localizations.dart';
+import '../core/navigation/app_page_route.dart';
 import '../models/site.dart';
 import '../providers/settings_provider.dart';
 import '../providers/sites_provider.dart';
 import '../widgets/common/empty_view.dart';
 import 'site_edit_page.dart';
-import '../core/i18n/app_localizations.dart';
 
 /// 站点管理 / 切换页。
 class SiteListPage extends ConsumerWidget {
@@ -26,7 +27,7 @@ class SiteListPage extends ConsumerWidget {
               title: tr('还没有配置任何站点'),
               actionLabel: tr('添加站点'),
               onAction: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const SiteEditPage()),
+                appPageRoute(builder: (_) => const SiteEditPage()),
               ),
             )
           : ListView.separated(
@@ -78,13 +79,13 @@ class SiteListPage extends ConsumerWidget {
 
   void _add(BuildContext context) {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const SiteEditPage()),
+      appPageRoute(builder: (_) => const SiteEditPage()),
     );
   }
 
   void _edit(BuildContext context, Site site) {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => SiteEditPage(site: site)),
+      appPageRoute(builder: (_) => SiteEditPage(site: site)),
     );
   }
 
