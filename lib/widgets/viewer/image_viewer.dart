@@ -1,9 +1,12 @@
+import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gal/gal.dart';
+import 'package:open_filex/open_filex.dart';
 
 import '../../core/image/image_loader.dart';
 import '../../core/network/cloudreve_api.dart';
@@ -23,6 +26,10 @@ import '../../core/i18n/app_localizations.dart';
 /// 放大期间会临时禁用左右翻页，避免拖拽图片时误切页。
 class ImageViewer extends ConsumerStatefulWidget {
   final List<FileItem> images;
+
+  /// 本地图片路径列表；非空时进入本地预览模式，[images] 必须为空。
+  final List<String> localPaths;
+
   final int initialIndex;
   final CloudreveApi? api;
 
@@ -31,7 +38,21 @@ class ImageViewer extends ConsumerStatefulWidget {
     required this.images,
     required this.initialIndex,
     this.api,
-  });
+  }) : localPaths = const [];
+
+  /// 本地图片预览：支持多张本地图片左右滑动和缩略图切换。
+  const ImageViewer.local({
+    super.key,
+    required List<String> paths,
+    this.initialIndex = 0,
+  })  : assert(paths.length > 0),
+        images = const [],
+        localPaths = paths,
+        api = null;
+
+  bool get isLocal => localPaths.isNotEmpty;
+
+  int get count => isLocal ? localPaths.length : images.length;
 
   @override
   ConsumerState<ImageViewer> createState() => _ImageViewerState();
@@ -60,11 +81,9 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
   /// 底部缩略图长条的水平滚动控制器。
   late final ScrollController _thumbController;
 
-  /// 是否已经按初始索引算好缩略图长条的起始位置。
-  bool _thumbControllerReady = false;
-
-  /// 分享页传入自己的 api；主页走全局 provider。
-  late final CloudreveApi _api = widget.api ?? ref.read(apiProvider);
+  /// 分享页传入自己的 api；主页走全局 provider。本地预览不需要 API。
+  late final CloudreveApi? _api =
+      widget.isLocal ? null : (widget.api ?? ref.read(apiProvider));
 
   /// 当前页是否处于放大状态：放大时禁用翻页，手势改为拖拽平移图片。
   bool _zoomed = false;
@@ -78,26 +97,13 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
   @override
   void initState() {
     super.initState();
+    _thumbController =
+        ScrollController(initialScrollOffset: _index * _thumbExtent);
     _prefetch(_index);
     // 首帧布局完成后把当前图片的缩略图滚到长条中间。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _centerThumbnail(_index, animate: false);
     });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_thumbControllerReady) return;
-    _thumbControllerReady = true;
-    // 先按屏幕宽度算好居中位置，避免首帧从第一张闪到当前图片。
-    final width = MediaQuery.sizeOf(context).width;
-    final offset = _thumbPadding +
-        widget.initialIndex * _thumbExtent -
-        (width - _thumbExtent) / 2;
-    _thumbController = ScrollController(
-      initialScrollOffset: offset < 0 ? 0 : offset,
-    );
   }
 
   @override
@@ -109,9 +115,10 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
 
   /// 预取前后各一张：只排进加载队列，不阻塞当前页显示。
   void _prefetch(int index) {
+    if (widget.isLocal) return;
     for (var i = index - 1; i <= index + 1; i++) {
       if (i < 0 || i >= widget.images.length) continue;
-      requestCloudreveImage(_api, widget.images[i]);
+      requestCloudreveImage(_api!, widget.images[i]);
     }
   }
 
@@ -125,12 +132,13 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
   }
 
   /// 把第 [index] 张缩略图滚到长条中间；[animate] 为 false 时直接定位。
+  ///
+  /// 列表两侧会预留半屏空白，因此目标偏移就是 `index * 单格宽度`，
+  /// 第一张和最后一张也能真正居中。
   void _centerThumbnail(int index, {bool animate = true}) {
     if (!_thumbController.hasClients) return;
     final position = _thumbController.position;
-    final target = _thumbPadding +
-        index * _thumbExtent -
-        (position.viewportDimension - _thumbExtent) / 2;
+    final target = index * _thumbExtent;
     final clamped = target.clamp(0.0, position.maxScrollExtent).toDouble();
     if (!animate) {
       _thumbController.jumpTo(clamped);
@@ -191,7 +199,8 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
 
   @override
   Widget build(BuildContext context) {
-    final current = widget.images[_index];
+    final count = widget.count;
+    final current = widget.isLocal ? null : widget.images[_index];
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (_) => _handlePointerCount(1),
@@ -206,10 +215,11 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
               physics: _pageLocked
                   ? const NeverScrollableScrollPhysics()
                   : const PageScrollPhysics(),
-              itemCount: widget.images.length,
+              itemCount: count,
               onPageChanged: _onPageChanged,
               itemBuilder: (context, i) => _ImageViewerPage(
-                file: widget.images[i],
+                file: widget.isLocal ? null : widget.images[i],
+                localPath: widget.isLocal ? widget.localPaths[i] : null,
                 api: _api,
                 onZoomChanged: _handleZoomChanged,
               ),
@@ -220,16 +230,17 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
                 child: Row(
                   children: [
                     Text(
-                      '${_index + 1} / ${widget.images.length}',
+                      '${_index + 1} / $count',
                       style: const TextStyle(color: Colors.white, fontSize: 14),
                     ),
                     const Spacer(),
                     _transparentBtn(
                         Icons.close, () => Navigator.of(context).pop()),
+                    if (current != null)
+                      _transparentBtn(
+                          Icons.info_outline, () => _showDetail(current)),
                     _transparentBtn(
-                        Icons.info_outline, () => _showDetail(current)),
-                    _transparentBtn(
-                        Icons.file_download_outlined, () => _download(current)),
+                        Icons.file_download_outlined, () => _download()),
                   ],
                 ),
               ),
@@ -248,68 +259,88 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
 
   /// 底部缩略图长条：横向滚动展示当前文件夹所有图片，点击可切换。
   Widget _buildThumbnailStrip() {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.transparent,
-            Colors.black.withOpacity(0.72),
-          ],
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: _thumbStripHeight,
-          child: ListView.builder(
-            controller: _thumbController,
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(
-              horizontal: _thumbPadding,
-              vertical: 10,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 两侧各留半屏，保证第一张 / 最后一张也能停在屏幕中央。
+        final sidePadding = math.max(
+          _thumbPadding,
+          (constraints.maxWidth - _thumbSize) / 2,
+        );
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.transparent,
+                Colors.black.withOpacity(0.72),
+              ],
             ),
-            itemExtent: _thumbExtent,
-            itemCount: widget.images.length,
-            itemBuilder: (context, i) {
-              final selected = i == _index;
-              return Padding(
-                padding: const EdgeInsets.only(right: _thumbGap),
-                child: GestureDetector(
-                  key: ValueKey('viewer-thumb-$i'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _selectIndex(i),
-                  child: SizedBox(
-                    width: _thumbSize,
-                    height: _thumbSize,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      curve: Curves.easeOut,
-                      padding: const EdgeInsets.all(2),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: selected ? Colors.white : Colors.white24,
-                          width: 2,
-                        ),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: FileThumbnail(
-                          file: widget.images[i],
-                          size: _thumbSize - 4,
-                          api: widget.api,
+          ),
+          child: SafeArea(
+            top: false,
+            child: SizedBox(
+              height: _thumbStripHeight,
+              child: ListView.builder(
+                controller: _thumbController,
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.symmetric(
+                  horizontal: sidePadding,
+                  vertical: 10,
+                ),
+                itemExtent: _thumbExtent,
+                itemCount: widget.count,
+                itemBuilder: (context, i) {
+                  final selected = i == _index;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: _thumbGap),
+                    child: GestureDetector(
+                      key: ValueKey('viewer-thumb-$i'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _selectIndex(i),
+                      child: SizedBox(
+                        width: _thumbSize,
+                        height: _thumbSize,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          curve: Curves.easeOut,
+                          padding: const EdgeInsets.all(2),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: selected ? Colors.white : Colors.white24,
+                              width: 2,
+                            ),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: widget.isLocal
+                                ? Image.file(
+                                    File(widget.localPaths[i]),
+                                    fit: BoxFit.cover,
+                                    cacheWidth: 128,
+                                    errorBuilder: (_, __, ___) => const Icon(
+                                      Icons.broken_image_outlined,
+                                      size: 20,
+                                      color: Colors.white38,
+                                    ),
+                                  )
+                                : FileThumbnail(
+                                    file: widget.images[i],
+                                    size: _thumbSize - 4,
+                                    api: widget.api,
+                                  ),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ),
-              );
-            },
+                  );
+                },
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -327,26 +358,41 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
     );
   }
 
-  Future<void> _download(FileItem file) async {
+  Future<void> _download() async {
     try {
-      final url = await _api.getFileSourceUrl(file.path);
-      if (url == null || url.isEmpty) {
-        _toast(tr('获取下载链接失败'));
-        return;
+      Uint8List bytes;
+      if (widget.isLocal) {
+        bytes = await File(widget.localPaths[_index]).readAsBytes();
+      } else {
+        final file = widget.images[_index];
+        final api = _api!;
+        final url = await api.getFileSourceUrl(file.path);
+        if (url == null || url.isEmpty) {
+          _toast(tr('获取下载链接失败'));
+          return;
+        }
+        final resp = await api.dio.get<List<int>>(
+          url,
+          options: Options(responseType: ResponseType.bytes),
+        );
+        final data = resp.data;
+        if (data == null || data.isEmpty) {
+          _toast(tr('下载失败'));
+          return;
+        }
+        bytes = Uint8List.fromList(data);
       }
-      final resp = await _api.dio.get<List<int>>(
-        url,
-        options: Options(responseType: ResponseType.bytes),
-      );
-      final bytes = resp.data;
-      if (bytes == null || bytes.isEmpty) {
+      if (bytes.isEmpty) {
         _toast(tr('下载失败'));
         return;
       }
-      await Gal.putImageBytes(Uint8List.fromList(bytes));
+      await Gal.putImageBytes(bytes);
       _toast(tr('已保存到相册'));
     } catch (e) {
-      print('[ImageViewer] 下载失败: ${file.path} -> $e');
+      final source = widget.isLocal
+          ? widget.localPaths[_index]
+          : widget.images[_index].path;
+      print('[ImageViewer] 保存到相册失败: $source -> $e');
       _toast(tr('下载失败'));
     }
   }
@@ -362,7 +408,11 @@ class _ImageViewerState extends ConsumerState<ImageViewer> {
 ///
 /// 加载完成后可缩放：双指 / 鼠标滚轮缩放、双击放大还原、放大后拖拽平移。
 class _ImageViewerPage extends ConsumerStatefulWidget {
-  final FileItem file;
+  final FileItem? file;
+
+  /// 本地文件路径；非空时直接读取本地图片，不使用云端加载器。
+  final String? localPath;
+
   final CloudreveApi? api;
 
   /// 放大状态变化：父级据此临时禁用左右翻页。
@@ -370,6 +420,7 @@ class _ImageViewerPage extends ConsumerStatefulWidget {
 
   const _ImageViewerPage({
     required this.file,
+    this.localPath,
     required this.onZoomChanged,
     this.api,
   });
@@ -386,7 +437,8 @@ class _ImageViewerPageState extends ConsumerState<_ImageViewerPage>
   /// 双击放大到的倍数。
   static const double _doubleTapScale = 2.5;
 
-  late final CloudreveApi _api = widget.api ?? ref.read(apiProvider);
+  late final CloudreveApi? _api =
+      widget.localPath != null ? null : (widget.api ?? ref.read(apiProvider));
 
   /// 缩放 / 平移矩阵。
   final TransformationController _transform = TransformationController();
@@ -422,7 +474,28 @@ class _ImageViewerPageState extends ConsumerState<_ImageViewerPage>
   }
 
   void _start() {
-    final task = requestCloudreveImage(_api, widget.file);
+    final localPath = widget.localPath;
+    if (localPath != null) {
+      File(localPath).readAsBytes().then(
+        (bytes) {
+          if (!mounted) return;
+          if (bytes.isEmpty) {
+            setState(() => _failed = true);
+            return;
+          }
+          setState(() => _bytes = bytes);
+        },
+        onError: (Object error) {
+          debugPrint('[ImageViewer] 读取本地图片失败: $localPath -> $error');
+          if (!mounted) return;
+          setState(() => _failed = true);
+        },
+      );
+      return;
+    }
+
+    final file = widget.file!;
+    final task = requestCloudreveImage(_api!, file);
     _task = task;
     // 命中缓存：同步拿字节，避免再闪一次加载圈。
     if (task.isReady) {
@@ -436,7 +509,7 @@ class _ImageViewerPageState extends ConsumerState<_ImageViewerPage>
         setState(() => _bytes = bytes);
       },
       onError: (Object error) {
-        debugPrint('[ImageViewer] 加载图片失败: ${widget.file.path} -> $error');
+        debugPrint('[ImageViewer] 加载图片失败: ${file.path} -> $error');
         if (!mounted) return;
         setState(() => _failed = true);
       },
@@ -449,6 +522,17 @@ class _ImageViewerPageState extends ConsumerState<_ImageViewerPage>
       _bytes = null;
     });
     _start();
+  }
+
+  /// 本地图片无法解码时，回退到系统图片查看器。
+  Future<void> _openExternal() async {
+    final path = widget.localPath;
+    if (path == null) return;
+    try {
+      await OpenFilex.open(path);
+    } catch (_) {
+      // 没有可处理该格式的应用时保持错误页即可。
+    }
   }
 
   /// 把放大状态同步给父级：只在跨过阈值时通知，避免每帧 setState。
@@ -500,7 +584,12 @@ class _ImageViewerPageState extends ConsumerState<_ImageViewerPage>
 
   @override
   Widget build(BuildContext context) {
-    if (_failed) return _ImageViewerError(onRetry: _retry);
+    if (_failed) {
+      return _ImageViewerError(
+        onRetry: _retry,
+        onOpenExternal: widget.localPath == null ? null : _openExternal,
+      );
+    }
     final bytes = _bytes;
     if (bytes != null) {
       return GestureDetector(
@@ -517,6 +606,10 @@ class _ImageViewerPageState extends ConsumerState<_ImageViewerPage>
             fit: BoxFit.contain,
             width: double.infinity,
             height: double.infinity,
+            errorBuilder: (_, __, ___) => _ImageViewerError(
+              onRetry: _retry,
+              onOpenExternal: widget.localPath == null ? null : _openExternal,
+            ),
           ),
         ),
       );
@@ -540,8 +633,12 @@ class _ImageViewerPageState extends ConsumerState<_ImageViewerPage>
 
 class _ImageViewerError extends StatelessWidget {
   final VoidCallback onRetry;
+  final VoidCallback? onOpenExternal;
 
-  const _ImageViewerError({required this.onRetry});
+  const _ImageViewerError({
+    required this.onRetry,
+    this.onOpenExternal,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -558,6 +655,16 @@ class _ImageViewerError extends StatelessWidget {
             onPressed: onRetry,
             child: Text(tr('重试'), style: TextStyle(color: Colors.white70)),
           ),
+          if (onOpenExternal != null)
+            TextButton.icon(
+              onPressed: onOpenExternal,
+              icon: const Icon(Icons.open_in_new_rounded,
+                  color: Colors.white54, size: 18),
+              label: Text(
+                tr('用其他应用打开'),
+                style: const TextStyle(color: Colors.white54),
+              ),
+            ),
         ],
       ),
     );

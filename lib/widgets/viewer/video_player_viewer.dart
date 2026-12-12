@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:open_filex/open_filex.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../core/network/cloudreve_api.dart';
@@ -22,10 +24,35 @@ import '../../core/i18n/app_localizations.dart';
 /// - 左侧上下滑动：调节亮度；右侧上下滑动：调节音量
 /// - 全屏模式下可锁定画面，锁定后仅保留解锁按钮
 class VideoPlayerViewer extends ConsumerStatefulWidget {
-  final FileItem file;
+  final FileItem? file;
+
+  /// 本地视频路径；非空时播放本地文件，不使用云端直链。
+  final String? localPath;
+
+  /// 本地视频显示名称。
+  final String? localName;
+
   final CloudreveApi? api;
 
-  const VideoPlayerViewer({super.key, required this.file, this.api});
+  const VideoPlayerViewer({
+    super.key,
+    required FileItem file,
+    this.api,
+  })  : file = file,
+        localPath = null,
+        localName = null;
+
+  /// 本地视频播放。
+  const VideoPlayerViewer.local({
+    super.key,
+    required String path,
+    String? title,
+  })  : file = null,
+        localPath = path,
+        localName = title,
+        api = null;
+
+  String get displayName => localName ?? file?.name ?? '';
 
   @override
   ConsumerState<VideoPlayerViewer> createState() => _VideoPlayerViewerState();
@@ -113,19 +140,25 @@ class _VideoPlayerViewerState extends ConsumerState<VideoPlayerViewer> {
     });
 
     try {
-      final CloudreveApi api;
-      final provided = widget.api;
-      if (provided != null) {
-        api = provided;
+      late final VideoPlayerController controller;
+      final localPath = widget.localPath;
+      if (localPath != null) {
+        controller = VideoPlayerController.file(File(localPath));
       } else {
-        api = ref.read(apiProvider);
+        final CloudreveApi api;
+        final provided = widget.api;
+        if (provided != null) {
+          api = provided;
+        } else {
+          api = ref.read(apiProvider);
+        }
+        final url = await api.getFileSourceUrl(widget.file!.path);
+        if (url == null || url.isEmpty) {
+          throw Exception(tr('获取视频播放链接失败'));
+        }
+        final absolute = _absoluteUrl(url, api.site?.normalizedBaseUrl ?? '');
+        controller = VideoPlayerController.networkUrl(Uri.parse(absolute));
       }
-      final url = await api.getFileSourceUrl(widget.file.path);
-      if (url == null || url.isEmpty) {
-        throw Exception(tr('获取视频播放链接失败'));
-      }
-      final absolute = _absoluteUrl(url, api.site?.normalizedBaseUrl ?? '');
-      final controller = VideoPlayerController.networkUrl(Uri.parse(absolute));
       await controller.initialize();
       if (!mounted) {
         await controller.dispose();
@@ -141,12 +174,23 @@ class _VideoPlayerViewerState extends ConsumerState<VideoPlayerViewer> {
       controller.play();
       _showControls();
     } catch (e) {
-      print('[VideoPlayerViewer] 加载失败: ${widget.file.name} -> $e');
+      print('[VideoPlayerViewer] 加载失败: ${widget.displayName} -> $e');
       if (!mounted) return;
       setState(() {
         _loading = false;
         _errorMessage = e.toString();
       });
+    }
+  }
+
+  /// 本地视频无法由内置播放器解码时，回退到系统播放器。
+  Future<void> _openExternal() async {
+    final path = widget.localPath;
+    if (path == null) return;
+    try {
+      await OpenFilex.open(path);
+    } catch (_) {
+      // 没有可处理该格式的应用时保持错误页即可。
     }
   }
 
@@ -622,7 +666,7 @@ class _VideoPlayerViewerState extends ConsumerState<VideoPlayerViewer> {
               ),
               Expanded(
                 child: Text(
-                  widget.file.name,
+                  widget.displayName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white, fontSize: 15),
@@ -739,6 +783,16 @@ class _VideoPlayerViewerState extends ConsumerState<VideoPlayerViewer> {
               icon: const Icon(Icons.refresh_rounded, color: Colors.white),
               label: Text(tr('重试'), style: TextStyle(color: Colors.white)),
             ),
+            if (widget.localPath != null)
+              TextButton.icon(
+                onPressed: _openExternal,
+                icon: const Icon(Icons.open_in_new_rounded,
+                    color: Colors.white70),
+                label: Text(
+                  tr('用其他应用打开'),
+                  style: const TextStyle(color: Colors.white70),
+                ),
+              ),
           ],
         ),
       ),
@@ -883,7 +937,7 @@ class _VideoPlayerViewerState extends ConsumerState<VideoPlayerViewer> {
           ),
           Expanded(
             child: Text(
-              widget.file.name,
+              widget.displayName,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: Colors.white, fontSize: 15),

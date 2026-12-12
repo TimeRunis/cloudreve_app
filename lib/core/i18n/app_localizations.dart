@@ -462,6 +462,7 @@ class AppLocalizations {
     '无法加载图片': 'Failed to load image',
     '已保存到相册': 'Saved to Photos',
     '视频加载失败': 'Failed to load video',
+    '用其他应用打开': 'Open with another app',
     '当前视频编码格式可能不受支持，或文件已损坏。':
         'The video codec may be unsupported, or the file is corrupted.',
     '倍速': 'Speed',

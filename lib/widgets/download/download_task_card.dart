@@ -3,9 +3,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 
+import '../../core/navigation/app_page_route.dart';
 import '../../core/theme/app_colors.dart';
 import '../../models/download_task.dart';
 import '../file/file_icon.dart';
+import '../viewer/image_viewer.dart';
+import '../viewer/video_player_viewer.dart';
 import 'download_detail_sheet.dart';
 import 'download_style.dart';
 import 'download_task_thumbnail.dart';
@@ -296,6 +299,9 @@ class DownloadTaskCard extends StatelessWidget {
     );
     if (!context.mounted || action == null) return;
     switch (action) {
+      case DownloadDetailAction.openWithOtherApp:
+        await _openWithOtherApp(context);
+        break;
       case DownloadDetailAction.deleteRecord:
         await _confirmRemove(
           context,
@@ -318,6 +324,34 @@ class DownloadTaskCard extends StatelessWidget {
   }
 
   Future<void> _openFile(BuildContext context) async {
+    if (!File(task.savePath).existsSync()) {
+      _toast(context, tr('文件不存在，可能已被移动或删除'));
+      return;
+    }
+    if (isImageFileName(task.name)) {
+      Navigator.of(context).push(
+        appPageRoute(
+          builder: (_) => ImageViewer.local(paths: [task.savePath]),
+        ),
+      );
+      return;
+    }
+    if (isVideoFileName(task.name)) {
+      Navigator.of(context).push(
+        appPageRoute(
+          builder: (_) => VideoPlayerViewer.local(
+            path: task.savePath,
+            title: task.name,
+          ),
+        ),
+      );
+      return;
+    }
+    await _openWithOtherApp(context);
+  }
+
+  /// 无论文件类型如何，都强制交给系统其他应用打开。
+  Future<void> _openWithOtherApp(BuildContext context) async {
     if (!File(task.savePath).existsSync()) {
       _toast(context, tr('文件不存在，可能已被移动或删除'));
       return;

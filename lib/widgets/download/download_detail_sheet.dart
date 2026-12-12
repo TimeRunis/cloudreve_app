@@ -7,8 +7,12 @@ import '../file/file_icon.dart';
 import 'download_style.dart';
 import '../../core/i18n/app_localizations.dart';
 
-/// 详情面板里可触发的删除动作。
-enum DownloadDetailAction { deleteRecord, deleteTaskAndFile }
+/// 详情面板里可触发的动作。
+enum DownloadDetailAction {
+  openWithOtherApp,
+  deleteRecord,
+  deleteTaskAndFile,
+}
 
 /// 下载任务详情：状态、失败原因、大小、线程、创建时间、保存路径与操作。
 ///
@@ -63,6 +67,19 @@ class DownloadTaskDetailSheet extends StatelessWidget {
           ),
           _row(context, tr('保存路径'), task.savePath, dense: true),
           const SizedBox(height: 16),
+          if (task.status == DownloadStatus.completed) ...[
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).pop(
+                  DownloadDetailAction.openWithOtherApp,
+                ),
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: Text(tr('用其他应用打开')),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           Row(
             children: [
               TextButton.icon(
