@@ -422,6 +422,7 @@ class AppLocalizations {
     '编辑站点': 'Edit site',
     '站点名称': 'Site name',
     '站点地址': 'Site URL',
+    '保存前会测试站点连接': 'The site connection will be tested before saving',
     '例如：我的网盘': 'e.g. My Cloud',
     '请输入站点名称': 'Enter a site name',
     '请输入站点地址': 'Enter a site URL',
@@ -431,6 +432,13 @@ class AppLocalizations {
         'Invalid site URL. Enter a valid domain or IP address',
     '站点地址不要带查询参数或锚点':
         'The site URL must not contain query parameters or a fragment',
+    '连接站点超时，请检查域名、端口和网络':
+        'Connecting to the site timed out. Check the domain, port, and network',
+    '无法连接站点，请检查域名、端口和网络':
+        'Unable to connect to the site. Check the domain, port, and network',
+    '站点响应异常，请确认地址是 Cloudreve 站点':
+        'The site returned an unexpected response. Confirm it is a Cloudreve site',
+    '站点返回数据无法识别': 'The site returned unrecognized data',
     '站点地址无效': 'Invalid site URL',
     '当前站点地址无效': 'The current site URL is invalid',
     '请修改站点地址，或清除无效站点后重新添加。':

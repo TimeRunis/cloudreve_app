@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/i18n/app_localizations.dart';
+import '../core/network/site_probe.dart';
 import '../core/network/site_url.dart';
 import '../models/site.dart';
 import '../providers/sites_provider.dart';
@@ -40,6 +41,7 @@ class _SiteEditPageState extends ConsumerState<SiteEditPage> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
       _toast(tr('请输入站点名称'));
@@ -52,7 +54,6 @@ class _SiteEditPageState extends ConsumerState<SiteEditPage> {
     }
     final url = validation.normalized!;
 
-    setState(() => _saving = true);
     final site = Site(
       id: _isEdit
           ? widget.site!.id
@@ -61,10 +62,20 @@ class _SiteEditPageState extends ConsumerState<SiteEditPage> {
       baseUrl: url,
       skipTlsVerify: _skipTls,
     );
-    await ref.read(sitesProvider.notifier).addSite(site);
-    if (mounted) {
-      setState(() => _saving = false);
-      Navigator.of(context).pop();
+    setState(() => _saving = true);
+    try {
+      // 域名语法合法不代表真的能访问，保存前实际请求一次站点配置，
+      // 否则无效域名会保存成功，之后所有页面都只能等请求超时。
+      final probe = await probeSite(site);
+      if (!mounted) return;
+      if (!probe.success) {
+        _toast(tr(probe.message ?? '无法连接站点，请检查域名、端口和网络'));
+        return;
+      }
+      await ref.read(sitesProvider.notifier).addSite(site);
+      if (mounted) Navigator.of(context).pop();
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
@@ -111,6 +122,7 @@ class _SiteEditPageState extends ConsumerState<SiteEditPage> {
               decoration: InputDecoration(
                 labelText: tr('站点地址'),
                 hintText: 'https://your-cloudreve-site.com',
+                helperText: tr('保存前会测试站点连接'),
                 prefixIcon: Icon(Icons.link),
                 border: OutlineInputBorder(),
               ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/image/image_loader.dart';
@@ -38,13 +40,23 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<void> _load(Site site) async {
-    final storage = ref.read(storageProvider);
-    final token = await storage.getToken(site.id);
-    final user = await storage.getUser(site.id);
-    // 站点已切换时丢弃过期结果。
-    final current = ref.read(currentSiteProvider);
-    if (current?.id == site.id) {
-      state = AuthState(token: token, user: user);
+    try {
+      final storage = ref.read(storageProvider);
+      final token =
+          await storage.getToken(site.id).timeout(const Duration(seconds: 5));
+      final user =
+          await storage.getUser(site.id).timeout(const Duration(seconds: 5));
+      // 站点已切换时丢弃过期结果。
+      final current = ref.read(currentSiteProvider);
+      if (current?.id == site.id) {
+        state = AuthState(token: token, user: user);
+      }
+    } catch (_) {
+      // 安全存储异常或超时不能把根页面永远卡在 loading。
+      final current = ref.read(currentSiteProvider);
+      if (current?.id == site.id) {
+        state = const AuthState();
+      }
     }
   }
 
