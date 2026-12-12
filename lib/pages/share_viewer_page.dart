@@ -20,6 +20,7 @@ import '../providers/file_browser_provider.dart';
 import '../providers/settings_provider.dart';
 import '../providers/share_history_provider.dart';
 import '../widgets/common/error_view.dart';
+import '../widgets/common/ios_back_gesture.dart';
 import '../widgets/common/selection_actions.dart';
 import '../widgets/common/toolbar_action_group.dart';
 import '../widgets/file/file_icon.dart';
@@ -578,67 +579,71 @@ class _ShareViewerPageState extends ConsumerState<ShareViewerPage> {
     final selecting = browse.selectedPaths.isNotEmpty;
     // 根目录且没在多选时才允许关闭页面，其余情况交给 _handleBack 逐级处理。
     final canClose = atRoot && !selecting;
-    return PopScope(
-      canPop: canClose,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        _handleBack();
-      },
-      child: Scaffold(
-        backgroundColor: colors.contentBg,
-        appBar: AppBar(
-          backgroundColor: colors.headerBg,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          leading: IconButton(
-            tooltip: selecting
-                ? tr('取消选择')
-                : atRoot
-                    ? tr('关闭')
-                    : tr('返回上一级'),
-            icon: Icon(
-              selecting || atRoot ? Icons.close : Icons.arrow_back,
-              size: selecting || atRoot ? 18 : 20,
-              color: colors.textSecondary,
-            ),
-            onPressed: _handleBack,
-          ),
-          title: Text(
-            _info?.name ?? tr('分享'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
-              color: colors.textPrimary,
-            ),
-          ),
-          actions: [
-            if (selecting)
-              SelectionActions(
-                count: browse.selectedPaths.length,
-                onClear: _clearSelection,
-                onMore: _openSelectionMenu,
-                moreButtonKey: _selectionMoreKey,
-              )
-            else ...[
-              IconButton(
-                tooltip: tr('下载任务'),
-                icon: Icon(Icons.download_outlined,
-                    size: 20, color: colors.textSecondary),
-                onPressed: _openDownloads,
+    return IosBackGesture(
+      enabled: !canClose,
+      onBack: _handleBack,
+      child: PopScope(
+        canPop: canClose,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) return;
+          _handleBack();
+        },
+        child: Scaffold(
+          backgroundColor: colors.contentBg,
+          appBar: AppBar(
+            backgroundColor: colors.headerBg,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            leading: IconButton(
+              tooltip: selecting
+                  ? tr('取消选择')
+                  : atRoot
+                      ? tr('关闭')
+                      : tr('返回上一级'),
+              icon: Icon(
+                selecting || atRoot ? Icons.close : Icons.arrow_back,
+                size: selecting || atRoot ? 18 : 20,
+                color: colors.textSecondary,
               ),
-              const SizedBox(width: 8),
-            ],
-          ],
-          bottom: !_checking && !_locked && _fatalError == null
-              ? PreferredSize(
-                  preferredSize: const Size.fromHeight(52),
-                  child: _buildToolbar(context),
+              onPressed: _handleBack,
+            ),
+            title: Text(
+              _info?.name ?? tr('分享'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+                color: colors.textPrimary,
+              ),
+            ),
+            actions: [
+              if (selecting)
+                SelectionActions(
+                  count: browse.selectedPaths.length,
+                  onClear: _clearSelection,
+                  onMore: _openSelectionMenu,
+                  moreButtonKey: _selectionMoreKey,
                 )
-              : null,
+              else ...[
+                IconButton(
+                  tooltip: tr('下载任务'),
+                  icon: Icon(Icons.download_outlined,
+                      size: 20, color: colors.textSecondary),
+                  onPressed: _openDownloads,
+                ),
+                const SizedBox(width: 8),
+              ],
+            ],
+            bottom: !_checking && !_locked && _fatalError == null
+                ? PreferredSize(
+                    preferredSize: const Size.fromHeight(52),
+                    child: _buildToolbar(context),
+                  )
+                : null,
+          ),
+          body: _buildBody(context),
         ),
-        body: _buildBody(context),
       ),
     );
   }

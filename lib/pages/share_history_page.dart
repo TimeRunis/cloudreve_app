@@ -9,6 +9,7 @@ import '../models/share_history.dart';
 import '../providers/share_history_provider.dart';
 import '../widgets/common/confirm_dialog.dart';
 import '../widgets/common/empty_view.dart';
+import '../widgets/common/ios_back_gesture.dart';
 import 'share_viewer_page.dart';
 
 /// 本地分享打开历史：支持单条 / 多条选择删除，以及一键清空。
@@ -122,104 +123,110 @@ class _ShareHistoryPageState extends ConsumerState<ShareHistoryPage> {
     final allSelected =
         entries.isNotEmpty && _selected.length == entries.length;
 
-    return PopScope(
-      canPop: !selecting,
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) _exitSelection();
-      },
-      child: Scaffold(
-        backgroundColor: colors.contentBg,
-        appBar: AppBar(
-          backgroundColor: colors.headerBg,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          leading: IconButton(
-            tooltip: selecting ? tr('取消选择') : tr('关闭'),
-            icon: Icon(Icons.close, size: 18, color: colors.textSecondary),
-            onPressed:
-                selecting ? _exitSelection : () => Navigator.of(context).pop(),
-          ),
-          title: Text(
-            selecting
-                ? tr('已选 {count} 项', args: {'count': _selected.length})
-                : tr('分享历史'),
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
-              color: colors.textPrimary,
+    return IosBackGesture(
+      enabled: selecting,
+      onBack: _exitSelection,
+      child: PopScope(
+        canPop: !selecting,
+        onPopInvokedWithResult: (didPop, result) {
+          if (!didPop) _exitSelection();
+        },
+        child: Scaffold(
+          backgroundColor: colors.contentBg,
+          appBar: AppBar(
+            backgroundColor: colors.headerBg,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            leading: IconButton(
+              tooltip: selecting ? tr('取消选择') : tr('关闭'),
+              icon: Icon(Icons.close, size: 18, color: colors.textSecondary),
+              onPressed: selecting
+                  ? _exitSelection
+                  : () => Navigator.of(context).pop(),
             ),
-          ),
-          actions: selecting
-              ? [
-                  IconButton(
-                    tooltip: allSelected ? tr('取消全选') : tr('全选'),
-                    icon: Icon(
-                      allSelected ? Icons.deselect : Icons.select_all,
-                      size: 20,
-                      color: colors.textSecondary,
-                    ),
-                    onPressed: entries.isEmpty
-                        ? null
-                        : () => _toggleSelectAll(entries),
-                  ),
-                  IconButton(
-                    tooltip: tr('删除选中'),
-                    icon: Icon(
-                      Icons.delete_outline,
-                      size: 20,
-                      color: _selected.isEmpty
-                          ? colors.textMuted
-                          : colors.textSecondary,
-                    ),
-                    onPressed: _selected.isEmpty ? null : _deleteSelected,
-                  ),
-                  const SizedBox(width: 8),
-                ]
-              : [
-                  IconButton(
-                    tooltip: tr('选择'),
-                    icon: Icon(
-                      Icons.checklist,
-                      size: 20,
-                      color: colors.textSecondary,
-                    ),
-                    onPressed: entries.isEmpty ? null : () => _enterSelection(),
-                  ),
-                  IconButton(
-                    tooltip: tr('清空分享历史'),
-                    icon: Icon(
-                      Icons.delete_sweep_outlined,
-                      size: 20,
-                      color: colors.textSecondary,
-                    ),
-                    onPressed: entries.isEmpty ? null : _clearAll,
-                  ),
-                  const SizedBox(width: 8),
-                ],
-        ),
-        body: entries.isEmpty
-            ? EmptyView(
-                icon: Icons.history,
-                iconSize: 48,
-                title: tr('还没有分享历史'),
-                subtitle: tr('在搜索栏粘贴分享链接并搜索后，会自动记录到这里'),
-              )
-            : ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                itemCount: entries.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (context, index) {
-                  final entry = entries[index];
-                  return _HistoryCard(
-                    entry: entry,
-                    selectionMode: selecting,
-                    selected: _selected.contains(entry.id),
-                    onTap: () => _open(entry),
-                    onLongPress:
-                        selecting ? null : () => _enterSelection(entry),
-                  );
-                },
+            title: Text(
+              selecting
+                  ? tr('已选 {count} 项', args: {'count': _selected.length})
+                  : tr('分享历史'),
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+                color: colors.textPrimary,
               ),
+            ),
+            actions: selecting
+                ? [
+                    IconButton(
+                      tooltip: allSelected ? tr('取消全选') : tr('全选'),
+                      icon: Icon(
+                        allSelected ? Icons.deselect : Icons.select_all,
+                        size: 20,
+                        color: colors.textSecondary,
+                      ),
+                      onPressed: entries.isEmpty
+                          ? null
+                          : () => _toggleSelectAll(entries),
+                    ),
+                    IconButton(
+                      tooltip: tr('删除选中'),
+                      icon: Icon(
+                        Icons.delete_outline,
+                        size: 20,
+                        color: _selected.isEmpty
+                            ? colors.textMuted
+                            : colors.textSecondary,
+                      ),
+                      onPressed: _selected.isEmpty ? null : _deleteSelected,
+                    ),
+                    const SizedBox(width: 8),
+                  ]
+                : [
+                    IconButton(
+                      tooltip: tr('选择'),
+                      icon: Icon(
+                        Icons.checklist,
+                        size: 20,
+                        color: colors.textSecondary,
+                      ),
+                      onPressed:
+                          entries.isEmpty ? null : () => _enterSelection(),
+                    ),
+                    IconButton(
+                      tooltip: tr('清空分享历史'),
+                      icon: Icon(
+                        Icons.delete_sweep_outlined,
+                        size: 20,
+                        color: colors.textSecondary,
+                      ),
+                      onPressed: entries.isEmpty ? null : _clearAll,
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+          ),
+          body: entries.isEmpty
+              ? EmptyView(
+                  icon: Icons.history,
+                  iconSize: 48,
+                  title: tr('还没有分享历史'),
+                  subtitle: tr('在搜索栏粘贴分享链接并搜索后，会自动记录到这里'),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                  itemCount: entries.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final entry = entries[index];
+                    return _HistoryCard(
+                      entry: entry,
+                      selectionMode: selecting,
+                      selected: _selected.contains(entry.id),
+                      onTap: () => _open(entry),
+                      onLongPress:
+                          selecting ? null : () => _enterSelection(entry),
+                    );
+                  },
+                ),
+        ),
       ),
     );
   }

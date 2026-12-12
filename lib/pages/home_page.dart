@@ -20,6 +20,7 @@ import '../providers/sites_provider.dart';
 import '../providers/upload_provider.dart';
 import '../widgets/common/app_bar_icon_button.dart';
 import '../widgets/common/error_view.dart';
+import '../widgets/common/ios_back_gesture.dart';
 import '../widgets/common/name_input_dialog.dart';
 import '../widgets/common/selection_actions.dart';
 import '../widgets/common/user_avatar.dart';
@@ -77,6 +78,14 @@ class _HomePageState extends ConsumerState<HomePage> {
   final GlobalKey _moreMenuKey = GlobalKey();
 
   bool get _isSearchActive => _searchKeyword.trim().isNotEmpty;
+
+  /// iOS 边缘右滑是否有可返回的层级（选择、搜索、分类、共享视图或子目录）。
+  bool get _canIosBack =>
+      _browse.selectedPaths.isNotEmpty ||
+      _isSearchActive ||
+      _sharedWithMe ||
+      _category != null ||
+      !_browse.isRoot;
 
   /// 浏览状态（路径 / 视图 / 选择），由 [homeFileBrowserProvider] 持有。
   FileBrowserState get _browse => ref.read(homeFileBrowserProvider);
@@ -831,91 +840,95 @@ class _HomePageState extends ConsumerState<HomePage> {
     final downloadManager = ref.read(downloadManagerProvider).manager;
     final uploadManager = ref.read(uploadManagerProvider).manager;
 
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        _handleBackPress();
-      },
-      child: Scaffold(
-        backgroundColor: context.appColors.contentBg,
-        appBar: AppBar(
-          backgroundColor: context.appColors.headerBg,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          leading: IconButton(
-            key: _menuButtonKey,
-            tooltip: l10n.t('菜单'),
-            icon: Icon(Icons.menu, color: context.appColors.textPrimary),
-            onPressed: _openSidebar,
-          ),
-          actions: browse.selectedPaths.isEmpty
-              ? [
-                  ListenableBuilder(
-                    listenable: uploadManager,
-                    builder: (context, _) => AppBarIconButton(
-                      icon: Icons.upload_outlined,
-                      tooltip: l10n.t('上传'),
-                      badgeCount: uploadManager.activeCount,
-                      onPressed: _openUploadQueue,
+    return IosBackGesture(
+      enabled: _canIosBack,
+      onBack: _handleBackPress,
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) return;
+          _handleBackPress();
+        },
+        child: Scaffold(
+          backgroundColor: context.appColors.contentBg,
+          appBar: AppBar(
+            backgroundColor: context.appColors.headerBg,
+            surfaceTintColor: Colors.transparent,
+            elevation: 0,
+            leading: IconButton(
+              key: _menuButtonKey,
+              tooltip: l10n.t('菜单'),
+              icon: Icon(Icons.menu, color: context.appColors.textPrimary),
+              onPressed: _openSidebar,
+            ),
+            actions: browse.selectedPaths.isEmpty
+                ? [
+                    ListenableBuilder(
+                      listenable: uploadManager,
+                      builder: (context, _) => AppBarIconButton(
+                        icon: Icons.upload_outlined,
+                        tooltip: l10n.t('上传'),
+                        badgeCount: uploadManager.activeCount,
+                        onPressed: _openUploadQueue,
+                      ),
                     ),
-                  ),
-                  ListenableBuilder(
-                    listenable: downloadManager,
-                    builder: (context, _) => AppBarIconButton(
-                      icon: Icons.download_outlined,
-                      tooltip: l10n.t('下载'),
-                      badgeCount: downloadManager.activeCount,
-                      onPressed: _openDownloads,
+                    ListenableBuilder(
+                      listenable: downloadManager,
+                      builder: (context, _) => AppBarIconButton(
+                        icon: Icons.download_outlined,
+                        tooltip: l10n.t('下载'),
+                        badgeCount: downloadManager.activeCount,
+                        onPressed: _openDownloads,
+                      ),
                     ),
-                  ),
-                  AppBarIconButton(
-                    key: _searchKey,
-                    icon: Icons.search,
-                    tooltip: l10n.t('搜索'),
-                    onPressed: _openSearch,
-                  ),
-                  AppBarIconButton(
-                    key: _addMenuKey,
-                    icon: Icons.add,
-                    tooltip: l10n.t('添加'),
-                    onPressed: _openAddMenu,
-                  ),
-                  SizedBox(
-                    key: _userMenuKey,
-                    width: 44,
-                    height: 44,
-                    child: Center(
-                        child: UserAvatar(user: user, onTap: _openUserMenu)),
-                  ),
-                  const SizedBox(width: 8),
-                ]
-              : [
-                  SelectionActions(
-                    count: browse.selectedPaths.length,
-                    onClear: _clearSelection,
-                    onMore: _openSelectionMenu,
-                    moreButtonKey: _selectionMoreKey,
-                  ),
-                ],
-          bottom: HomeToolbar(
-            segments: _sharedWithMe ? const [] : browse.pathSegments,
-            category: _sharedWithMe ? null : _category,
-            rootLabel: _sharedWithMe ? l10n.t('与我共享') : l10n.t('我的文件'),
-            rootIcon:
-                _sharedWithMe ? Icons.people_outline : Icons.home_outlined,
-            viewButtonKey: _viewButtonKey,
-            sortButtonKey: _sortButtonKey,
-            breadcrumbKey: _breadcrumbKey,
-            moreButtonKey: _moreMenuKey,
-            onNavigate: _navigateToDepth,
-            onToggleView: _openViewPanel,
-            onSort: _openSortMenu,
-            onMore: _openMoreMenu,
-            onOpenBreadcrumb: _openBreadcrumbPopup,
+                    AppBarIconButton(
+                      key: _searchKey,
+                      icon: Icons.search,
+                      tooltip: l10n.t('搜索'),
+                      onPressed: _openSearch,
+                    ),
+                    AppBarIconButton(
+                      key: _addMenuKey,
+                      icon: Icons.add,
+                      tooltip: l10n.t('添加'),
+                      onPressed: _openAddMenu,
+                    ),
+                    SizedBox(
+                      key: _userMenuKey,
+                      width: 44,
+                      height: 44,
+                      child: Center(
+                          child: UserAvatar(user: user, onTap: _openUserMenu)),
+                    ),
+                    const SizedBox(width: 8),
+                  ]
+                : [
+                    SelectionActions(
+                      count: browse.selectedPaths.length,
+                      onClear: _clearSelection,
+                      onMore: _openSelectionMenu,
+                      moreButtonKey: _selectionMoreKey,
+                    ),
+                  ],
+            bottom: HomeToolbar(
+              segments: _sharedWithMe ? const [] : browse.pathSegments,
+              category: _sharedWithMe ? null : _category,
+              rootLabel: _sharedWithMe ? l10n.t('与我共享') : l10n.t('我的文件'),
+              rootIcon:
+                  _sharedWithMe ? Icons.people_outline : Icons.home_outlined,
+              viewButtonKey: _viewButtonKey,
+              sortButtonKey: _sortButtonKey,
+              breadcrumbKey: _breadcrumbKey,
+              moreButtonKey: _moreMenuKey,
+              onNavigate: _navigateToDepth,
+              onToggleView: _openViewPanel,
+              onSort: _openSortMenu,
+              onMore: _openMoreMenu,
+              onOpenBreadcrumb: _openBreadcrumbPopup,
+            ),
           ),
+          body: _buildBody(),
         ),
-        body: _buildBody(),
       ),
     );
   }
